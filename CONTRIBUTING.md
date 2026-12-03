@@ -29,12 +29,12 @@ Features **never** write to `gameStore`. They report results; `src/core/progress
 
 ## Git workflow
 ```sh
-# P5, once: create the repo on GitHub, push main, then create the branches
+# (Done: main and the five feat/* branches already exist on GitHub.)
 git push -u origin main
 for b in feat/casino feat/world feat/content feat/ai-mcp-matrix feat/integration; do git push origin main:$b; done
 
 # Everyone: your own clone (never share one folder between two people or two agents)
-git clone <repo-url> && cd museum-2046
+git clone https://github.com/AminyxOvich/lanuit-NPCS.git && cd lanuit-NPCS
 git switch feat/<yours>
 npm install
 npm run dev
