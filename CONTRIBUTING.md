@@ -55,6 +55,12 @@ Then open a PR into `main`. **P5 merges.** To pick up others' work: `git pull or
 - Review the diff before committing. Never let two agents edit the same file.
 - Reuse before creating: First Person Starter Kit (MIT), Bridge Horror House (MIT, interaction ideas), HTML5 Slot Machine (MIT), Kenney (CC0), Quaternius (check each pack). The Grand Gallery has **no licence**, so use it only as a reference and don't copy its code.
 
+## Known gaps (pick these up first)
+- **P5 · Hosting vs. MCP bridge:** `/api/state` needs a long-running Node process (`npm run preview` / `server/index.mjs`). On static hosting such as Vercel the state POST fails silently and the MCP location tools report "not connected". Either deploy on a Node host (Render, Railway, a VPS) or demo the MCP part against a local run.
+- **P4 · MCP défi:** the [official page](https://www.nuitdelinfo.com/defis/01a21d6c-59ac-7989-829e-9b1e89e6bf0b) asks for **at least 3 tools, ideally one that acts** on the site rather than only reading. All 4 current tools only read, so add one that acts. For example, `teleport_to_exhibit` or `highlight_exhibit`: the bridge stores a pending command and the game polls `/api/state` for it. Bonus points: an online **HTTP transport** (ours is stdio only), input validation, confirmation before sensitive actions, and prompt-injection protection. Jury criteria: integration with the site, how useful the tools are, security, and the "waouh" effect.
+- **P2/P5 · Touch controls:** phones can look (drag) but can't walk yet. Add an on-screen move pad (the old prototype had one); accessibility is part of the subject.
+- **P3 · Info ou Intox:** when a claim matches a reviewed reference, the verdict comes from that reference. The rubric score shown next to it can disagree (for example "Misleading" with 64/100). Explain this on screen or reconcile the two.
+
 ## Timeline (6h30 after kickoff)
 | Time | Result |
 |---|---|
