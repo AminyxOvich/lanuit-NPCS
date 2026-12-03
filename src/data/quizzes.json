@@ -1,0 +1,130 @@
+{
+  "2006-2015": [
+    {
+      "question": "Where were the ATLAS and CMS experiments when the Higgs discovery was announced?",
+      "answers": [
+        "The Webb Space Telescope",
+        "CERN’s Large Hadron Collider",
+        "The Rosetta spacecraft"
+      ],
+      "answerIndex": 1,
+      "explanation": "Both experiments at CERN’s Large Hadron Collider reported the new particle in 2012."
+    },
+    {
+      "question": "What made Philae’s 2014 landing a first?",
+      "answers": [
+        "It was the first spacecraft to land on a comet",
+        "It was the first probe to leave Earth orbit",
+        "It was the first robot to orbit the Moon"
+      ],
+      "answerIndex": 0,
+      "explanation": "Philae made the first-ever landing on a comet: 67P/Churyumov–Gerasimenko."
+    },
+    {
+      "question": "What did LIGO detect in 2015?",
+      "answers": [
+        "A new planet outside the solar system",
+        "The first direct gravitational-wave signal",
+        "A message from another galaxy"
+      ],
+      "answerIndex": 1,
+      "explanation": "LIGO recorded waves from merging black holes. The announcement followed in 2016."
+    }
+  ],
+  "2016-2025": [
+    {
+      "question": "When did the James Webb Space Telescope launch?",
+      "answers": [
+        "2019",
+        "2021",
+        "2023"
+      ],
+      "answerIndex": 1,
+      "explanation": "Webb launched on 25 December 2021 from Europe’s Spaceport in French Guiana."
+    },
+    {
+      "question": "What did the Event Horizon Telescope reveal in 2019?",
+      "answers": [
+        "The first image of a black hole",
+        "A new planet around Proxima Centauri",
+        "A photograph of the Big Bang"
+      ],
+      "answerIndex": 0,
+      "explanation": "The first black-hole image showed the shadow of M87’s central black hole."
+    },
+    {
+      "question": "What was notable about Casgevy’s FDA approval in 2023?",
+      "answers": [
+        "First approved CRISPR/Cas9-based treatment",
+        "First gene therapy of any kind",
+        "First vaccine made on the Moon"
+      ],
+      "answerIndex": 0,
+      "explanation": "Casgevy became the first FDA-approved treatment to use CRISPR/Cas9 genome editing."
+    }
+  ],
+  "2026-2035": [
+    {
+      "question": "How should the lunar supply loop in this gallery be read?",
+      "answers": [
+        "A verified station already in operation",
+        "A plausible scenario informed by current plans",
+        "A mission that returned samples in 2030"
+      ],
+      "answerIndex": 1,
+      "explanation": "The exhibit is labelled as a scenario. It imagines one possible use of current lunar exploration plans."
+    },
+    {
+      "question": "Which detail is confirmed by this exhibit’s source?",
+      "answers": [
+        "A complete ocean map will be live by 2032",
+        "Earth-observing science studies our changing planet",
+        "All satellites will be AI-controlled by 2032"
+      ],
+      "answerIndex": 1,
+      "explanation": "The source documents real Earth-observing science. The future service in the exhibit is imagined."
+    },
+    {
+      "question": "What does the ‘portable research lab’ represent?",
+      "answers": [
+        "A scheduled 2034 launch",
+        "An invented example of a future research tool",
+        "An instrument that found the Higgs boson"
+      ],
+      "answerIndex": 1,
+      "explanation": "It is explicitly described as an imagined model, not a confirmed launch or product."
+    }
+  ],
+  "2036-2046": [
+    {
+      "question": "What is the status of the 2040 lunar habitat in this gallery?",
+      "answers": [
+        "It is a verified future event",
+        "It is a speculative scenario",
+        "It opened last year"
+      ],
+      "answerIndex": 1,
+      "explanation": "The exhibit is a scenario. NASA’s Artemis program describes exploration plans, not this habitat as a scheduled fact."
+    },
+    {
+      "question": "Does the museum claim a crewed Mars visit is scheduled for 2042?",
+      "answers": [
+        "Yes, that date is confirmed",
+        "No. The archive imagines an artifact; the date is not a claim",
+        "Yes, NASA has already announced a return"
+      ],
+      "answerIndex": 1,
+      "explanation": "The gallery says the artifact is imagined. NASA describes Mars as a human exploration goal without confirming this date."
+    },
+    {
+      "question": "Why leave the memory vault exhibit unfinished?",
+      "answers": [
+        "The source was lost",
+        "A future idea should not be presented as a fact",
+        "The object is hidden in another museum"
+      ],
+      "answerIndex": 1,
+      "explanation": "The far gallery uses open questions to separate debate and speculation from the historical record."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "museum-2046",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Museum 2046 — a walkable first-person museum of humanity's achievements (La Nuit de l'Info 2026, Sujet 1).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "node server/index.mjs",
+    "mcp": "node server/mcp/index.mjs",
+    "check": "node scripts/check-data.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  }
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "claim": "The James Webb Space Telescope launched in 2022.",
+    "assessment": "False",
+    "label": "INTOX · DATE MIXED UP",
+    "evidence": "NASA records the launch date as 25 December 2021. The telescope began its journey to orbit aboard an Ariane 5 rocket from French Guiana.",
+    "source": "https://science.nasa.gov/mission/webb/launch/"
+  },
+  {
+    "claim": "Philae made the first spacecraft landing on a comet.",
+    "assessment": "True",
+    "label": "INFO · CONFIRMED",
+    "evidence": "ESA’s mission record says Philae touched down on comet 67P on 12 November 2014, the first such landing in space exploration.",
+    "source": "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Touchdown%21_Rosetta_s_Philae_probe_lands_on_comet"
+  },
+  {
+    "claim": "People are confirmed to walk on Mars by 2040.",
+    "assessment": "Unverified",
+    "label": "À VÉRIFIER · A FORECAST, NOT A FACT",
+    "evidence": "NASA describes Mars as a long-term human exploration goal, but that does not verify a crewed landing date in 2040. Treat a specific year as a prediction unless an authoritative mission commitment confirms it.",
+    "source": "https://www.nasa.gov/humans-in-space/humans-to-mars/"
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "phone-2038",
+    "eraId": "2006-2015",
+    "replacesExhibit": "rosetta",
+    "title": "A foldable glass phone (2038?)",
+    "description": "This transparent, paper-thin phone has no place in 2014. It is an object from the future that slipped into the wrong gallery: a bug in the matrix.",
+    "hint": "One display case in this gallery shows something no one in 2014 could have built…"
+  },
+  {
+    "id": "early-headline",
+    "eraId": "2016-2025",
+    "replacesExhibit": "eht",
+    "title": "A headline from tomorrow",
+    "description": "This newspaper reports an event from 2031, years before it could have been printed. Someone (or something) rewrote the timeline.",
+    "hint": "Read the dates carefully. One of them hasn't happened yet."
+  },
+  {
+    "id": "frozen-hologram",
+    "eraId": "2026-2035",
+    "replacesExhibit": "ocean-watch",
+    "title": "A glitching hologram",
+    "description": "The ocean map flickers and loops the same three seconds. The exhibit was copied from a future gallery and didn't render correctly.",
+    "hint": "Something here is stuck in a loop…"
+  },
+  {
+    "id": "silent-vault",
+    "eraId": "2036-2046",
+    "replacesExhibit": "mars-archive",
+    "title": "An empty plinth with a caption",
+    "description": "The caption describes an object that isn't there. The archive lost one of its memories when you travelled back.",
+    "hint": "Look for a caption that describes nothing."
+  }
+]

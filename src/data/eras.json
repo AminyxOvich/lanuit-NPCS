@@ -1,0 +1,214 @@
+[
+  {
+    "id": "2006-2015",
+    "index": 1,
+    "label": "2006–2015",
+    "title": "The foundations",
+    "subtitle": "An age of firsts",
+    "verified": true,
+    "summary": "A decade when patient instruments gave us the first glimpses of particles, comets and spacetime.",
+    "exhibits": [
+      {
+        "id": "higgs",
+        "year": "2012",
+        "title": "The Higgs boson",
+        "short": "A particle, finally seen",
+        "symbol": "H⁰",
+        "color": "coral",
+        "description": "On 4 July 2012, the ATLAS and CMS teams at CERN announced a new particle consistent with the long-sought Higgs boson. Its discovery confirmed a missing piece in the Standard Model of particle physics.",
+        "source": "https://home.cern/science/physics/higgs-boson/how",
+        "category": "science",
+        "historical": true
+      },
+      {
+        "id": "rosetta",
+        "year": "2014",
+        "title": "A landing on a comet",
+        "short": "Rosetta meets 67P",
+        "symbol": "✧",
+        "color": "blue",
+        "description": "On 12 November 2014, ESA’s Philae lander touched down on comet 67P/Churyumov–Gerasimenko: the first spacecraft landing on a comet. Rosetta followed the comet as it travelled around the Sun.",
+        "source": "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Touchdown%21_Rosetta_s_Philae_probe_lands_on_comet",
+        "category": "space",
+        "historical": true
+      },
+      {
+        "id": "ligo",
+        "year": "2015",
+        "title": "A ripple in spacetime",
+        "short": "The universe gets a voice",
+        "symbol": "〰",
+        "color": "lilac",
+        "description": "LIGO’s instruments detected gravitational waves from two merging black holes on 14 September 2015. The discovery, announced in 2016, opened a new way to observe the universe. The signal became known as GW150914.",
+        "source": "https://www.ligo.caltech.edu/news/ligo20160211",
+        "category": "science",
+        "historical": true
+      }
+    ],
+    "theme": {
+      "wall": "#d9cbb0",
+      "floor": "#6b5a45",
+      "accent": "#e0a458",
+      "light": "#ffe6c0"
+    }
+  },
+  {
+    "id": "2016-2025",
+    "index": 2,
+    "label": "2016–2025",
+    "title": "A wider view",
+    "subtitle": "Instruments become windows",
+    "verified": true,
+    "summary": "New eyes look back to the early universe, image the edge of a black hole, and edit a patient’s own cells.",
+    "exhibits": [
+      {
+        "id": "webb",
+        "year": "2021",
+        "title": "A telescope unfolded",
+        "short": "Webb reaches its orbit",
+        "symbol": "✳",
+        "color": "coral",
+        "description": "The James Webb Space Telescope launched on 25 December 2021. After unfolding its mirror and sunshield, it began observing the universe in infrared from its orbit around the Sun–Earth L2 point.",
+        "source": "https://science.nasa.gov/mission/webb/launch/",
+        "category": "space",
+        "historical": true
+      },
+      {
+        "id": "eht",
+        "year": "2019",
+        "title": "The first black-hole image",
+        "short": "A shadow, 55 million light-years away",
+        "symbol": "◉",
+        "color": "blue",
+        "description": "The Event Horizon Telescope collaboration released the first image of a black hole in 2019. The orange ring shows hot gas around the supermassive black hole at the centre of galaxy M87.",
+        "source": "https://eventhorizontelescope.org/press-release-april-10-2019-astronomers-capture-first-image-black-hole",
+        "category": "science",
+        "historical": true
+      },
+      {
+        "id": "crispr",
+        "year": "2023",
+        "title": "Editing a patient’s cells",
+        "short": "CRISPR enters clinical care",
+        "symbol": "⌁",
+        "color": "lilac",
+        "description": "In December 2023, the US FDA approved Casgevy for eligible patients with sickle-cell disease. It was the first FDA-approved treatment using CRISPR/Cas9 genome-editing technology.",
+        "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+        "category": "health",
+        "historical": true
+      }
+    ],
+    "theme": {
+      "wall": "#b9c6d6",
+      "floor": "#3d4a5c",
+      "accent": "#5ab0e0",
+      "light": "#e0f0ff"
+    }
+  },
+  {
+    "id": "2026-2035",
+    "index": 3,
+    "label": "2026–2035",
+    "title": "The near future",
+    "subtitle": "Blueprints, not predictions",
+    "verified": false,
+    "summary": "Three plausible museum objects built around existing research directions. Each is a scenario, not a claimed future event.",
+    "exhibits": [
+      {
+        "id": "lunar-logistics",
+        "year": "2030 · SCENARIO",
+        "title": "A lunar supply loop",
+        "short": "If the route becomes routine",
+        "symbol": "◌",
+        "color": "coral",
+        "description": "A small lunar logistics node serves visiting science teams with power, communications and reusable cargo landers. This is a design scenario informed by current Moon-to-Mars planning, not a confirmed 2030 deployment.",
+        "source": "https://www.nasa.gov/humans-in-space/artemis/",
+        "category": "space",
+        "historical": false
+      },
+      {
+        "id": "ocean-watch",
+        "year": "2032 · SCENARIO",
+        "title": "A living ocean map",
+        "short": "Watching a changing planet",
+        "symbol": "≈",
+        "color": "blue",
+        "description": "A constellation of Earth-observing instruments shares a near-live map of ocean heat and ice. The exhibit imagines how future data services could build on the observing systems already used to study a changing Earth.",
+        "source": "https://science.nasa.gov/earth/earth-observatory/",
+        "category": "environment",
+        "historical": false
+      },
+      {
+        "id": "field-lab",
+        "year": "2034 · SCENARIO",
+        "title": "The portable research lab",
+        "short": "Science leaves the campus",
+        "symbol": "⌬",
+        "color": "lilac",
+        "description": "A travelling field lab combines open scientific instruments with an AI research assistant. It is an imagined working model for more accessible science, not a verified product or scheduled launch.",
+        "source": "https://science.nasa.gov/earth/earth-observatory/",
+        "category": "health",
+        "historical": false
+      }
+    ],
+    "theme": {
+      "wall": "#a9d6c4",
+      "floor": "#2f4a44",
+      "accent": "#4fe0a8",
+      "light": "#d8fff0"
+    }
+  },
+  {
+    "id": "2036-2046",
+    "index": 4,
+    "label": "2036–2046",
+    "title": "The open horizon",
+    "subtitle": "The archive keeps asking",
+    "verified": false,
+    "summary": "The far gallery is deliberately unfinished. These are possibilities to debate, never facts from a future we cannot know yet.",
+    "exhibits": [
+      {
+        "id": "moon-habitat",
+        "year": "2040 · SCENARIO",
+        "title": "A home beyond Earth",
+        "short": "Built to return, designed to last",
+        "symbol": "⌂",
+        "color": "coral",
+        "description": "A modular habitat supports rotating lunar crews and can be repaired from local materials. This is an open-ended scenario, not a promise about when a long-term base will exist.",
+        "source": "https://www.nasa.gov/humans-in-space/artemis/",
+        "category": "space",
+        "historical": false
+      },
+      {
+        "id": "mars-archive",
+        "year": "2042 · SCENARIO",
+        "title": "A message from Mars",
+        "short": "Distance changes the conversation",
+        "symbol": "↗",
+        "color": "blue",
+        "description": "A future crew sends a public field archive back to Earth. NASA describes Mars as a human exploration goal; the exhibit invents a possible cultural artifact and makes no claim that a crewed mission is scheduled for this year.",
+        "source": "https://www.nasa.gov/humans-in-space/humans-to-mars/",
+        "category": "space",
+        "historical": false
+      },
+      {
+        "id": "memory-vault",
+        "year": "2046 · SCENARIO",
+        "title": "The shared memory vault",
+        "short": "Who gets to write history?",
+        "symbol": "▧",
+        "color": "lilac",
+        "description": "A community-governed archive preserves the context behind public records as carefully as the records themselves. The idea is a prompt about future stewardship, not a description of existing infrastructure.",
+        "source": "https://www.unesco.org/en/memory-world",
+        "category": "technology",
+        "historical": false
+      }
+    ],
+    "theme": {
+      "wall": "#c3b6e6",
+      "floor": "#2a2540",
+      "accent": "#b48cff",
+      "light": "#efe4ff"
+    }
+  }
+]
