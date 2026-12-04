@@ -1,7 +1,8 @@
 // OWNER: Person 2 (world).
 // Themed double doors that open when the player walks up (if allowed) or on demand.
 // Swinging themes: classic, carved (era 1), observatory (era 2), casino (etched glass), press (Info ou Intox).
-// Sliding themes:  lab (era 3, glass), station (era 4, blast doors).
+// Swinging steel:  archive (era 3 wing: service door and exit).
+// Sliding themes:  lab (era 3 hub portal, glass), station (era 4, blast doors).
 // Each leaf carries the same `userData.interact` as the place behind it, so E on a closed door works.
 import * as THREE from 'three';
 import { canvasTexture } from './fx.js';
@@ -79,6 +80,24 @@ const THEMES = {
       g.globalAlpha = 0.35; for (let y = 0; y < H; y += 10) g.fillRect(0, y, W, 1); g.globalAlpha = 1;
     }),
     slide: true, frame: 0xe8f2ef,
+  }),
+  archive: () => ({
+    // worn steel service door (era 3): scuffed paint, rivets, wired-glass window, hazard kick plate
+    map: cachedTex('archiveSteel', 256, 512, (g, W, H) => {
+      g.fillStyle = '#3a4442'; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.04)'; g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 6, 1 + Math.random() * 3); }
+      for (let i = 0; i < 10; i++) { const gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, 'rgba(90,54,34,0.5)'); gr.addColorStop(1, 'rgba(90,54,34,0)'); g.fillStyle = gr; g.fillRect(Math.random() * W, Math.random() * H * 0.8, 4 + Math.random() * 8, 160); }
+      g.fillStyle = '#0c100f'; g.fillRect(56, 70, W - 112, 150);
+      g.strokeStyle = '#5a6a66'; g.lineWidth = 2;
+      for (let x = 56; x < W - 56; x += 16) { g.beginPath(); g.moveTo(x, 70); g.lineTo(x + 16, 220); g.stroke(); g.beginPath(); g.moveTo(x + 16, 70); g.lineTo(x, 220); g.stroke(); }
+      g.strokeStyle = '#1a201e'; g.lineWidth = 8; g.strokeRect(52, 66, W - 104, 158);
+      g.fillStyle = '#20262a'; for (let y = 24; y < H; y += 52) for (const x of [14, W - 14]) { g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); }
+      g.save(); g.beginPath(); g.rect(0, H - 70, W, 56); g.clip();
+      for (let x = -60; x < W + 60; x += 36) { g.fillStyle = (Math.round(x / 36)) % 2 ? '#c99a14' : '#141414'; g.beginPath(); g.moveTo(x, H - 70); g.lineTo(x + 36, H - 70); g.lineTo(x + 6, H - 14); g.lineTo(x - 30, H - 14); g.fill(); }
+      g.restore();
+      g.fillStyle = '#c99a14'; g.font = '700 26px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.fillText('ARCHIVE', W / 2, 290);
+    }),
+    handle: 'bar',
   }),
   station: () => ({
     map: cachedTex('blast', 256, 512, (g, W, H) => {
