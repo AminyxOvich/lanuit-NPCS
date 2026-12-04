@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEconomy } from '../economy.js';
-import { evaluatePoker, bjValue, isBlackjack } from '../games/cards.js';
+import { createEconomy, roundXP } from '../economy.js';
+import { evaluatePoker, bjValue, isBlackjack, bjPayout, canSplit } from '../games/cards.js';
 import { payout, WHEEL_ORDER, colorOf } from '../games/rouletteMath.js';
 import { THEMES, spinGrid, evaluate, expandWilds, pickJackpot, JACKPOTS, MEGA_SEED } from '../games/slotMath.js';
 
@@ -58,6 +58,33 @@ test('economy: double down raises the stake', () => {
   assert.deepEqual(st.s.reports[0], { won: true, reward: 40, bet: 40 });
 });
 
+test('economy: XP is reported for real rounds, never for refunds', () => {
+  const st = fakeStore(100); const xp = [];
+  const eco = createEconomy({ getCoins: st.getCoins, report: st.report, reportXP: (x) => xp.push(x.xp) });
+  eco.settle(eco.placeBet('slots', 50), 150);           // bet 50, net +100
+  eco.settle(eco.placeBet('poker', 20), 20, { refund: true });
+  assert.deepEqual(xp, [roundXP(50, 100)]);
+  assert.equal(roundXP(50, 100), 5 + 10);
+  assert.equal(roundXP(10, -10), 1);
+});
+
+test('economy: practice chips never reach the game state', () => {
+  const st = fakeStore(5); const xp = [];
+  const eco = createEconomy({ getCoins: st.getCoins, report: st.report, reportXP: (x) => xp.push(x) });
+  assert.ok(eco.startPractice());
+  assert.equal(eco.coins(), 200);
+  eco.settle(eco.placeBet('roulette', 50), 0);
+  eco.settle(eco.placeBet('roulette', 10), 360);
+  assert.equal(eco.coins(), 500);
+  assert.equal(st.s.reports.length, 0);
+  assert.equal(xp.length, 0);
+  assert.equal(st.s.coins, 5);
+  assert.ok(eco.stopPractice());
+  assert.equal(eco.coins(), 5);
+  st.s.coins = 100;
+  assert.equal(eco.startPractice(), false, 'no practice while real tokens remain');
+});
+
 test('poker hand ranking', () => {
   assert.equal(evaluatePoker([c('10'), c('J'), c('Q'), c('K'), c('A')]).id, 'royal');
   assert.equal(evaluatePoker([c('A','♥'), c('2'), c('3'), c('4'), c('5')]).id, 'straight');
@@ -71,6 +98,16 @@ test('blackjack values with soft aces', () => {
   assert.equal(bjValue([c('A'), c('A'), c('9')]).total, 21);
   assert.equal(bjValue([c('A'), c('5'), c('K')]).total, 16);
   assert.ok(isBlackjack([c('A'), c('Q')]));
+});
+
+test('blackjack settlement and split rules', () => {
+  assert.ok(canSplit([c('8'), c('8', '♥')]));
+  assert.ok(!canSplit([c('K'), c('Q')]));
+  assert.equal(bjPayout([c('A'), c('K')], [c('9'), c('8')], 10).payout, 25);
+  assert.equal(bjPayout([c('A'), c('K')], [c('9'), c('8')], 10, true).payout, 20, '21 after split pays 1:1');
+  assert.equal(bjPayout([c('K'), c('Q'), c('5')], [c('9'), c('8')], 10).payout, 0);
+  assert.equal(bjPayout([c('K'), c('7')], [c('K'), c('7')], 10).payout, 10);
+  assert.equal(bjPayout([c('K'), c('8')], [c('K'), c('6'), c('9')], 10).payout, 20);
 });
 
 test('roulette payouts', () => {

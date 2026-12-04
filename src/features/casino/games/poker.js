@@ -129,7 +129,7 @@ export function mountPoker(root, ctx) {
 
   return {
     destroy() {
-      if (ticket) ctx.economy.settle(ticket, ticket.bet, { label: 'Left table: stake returned' });
+      if (ticket) ctx.economy.settle(ticket, ticket.bet, { label: 'Left table: stake returned', refund: true });
       destroyed = true;
       root.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
