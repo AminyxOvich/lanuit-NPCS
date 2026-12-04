@@ -110,13 +110,13 @@ export function echoGuide({ cam, home, dock = 4.6, inside, welcome, spots }) {
       sTarget.copy(home); sTarget.y += 1.05;
       want = inWing ? welcome : null;
     } else {
-      target.copy(p).addScaledVector(fwd, 1.7).addScaledVector(right, 0.75); target.y = p.y - 0.08 + Math.sin(t * 1.3) * 0.03;
+      target.copy(p).addScaledVector(fwd, 2.0).addScaledVector(right, 0.95); target.y = p.y - 0.2 + Math.sin(t * 1.3) * 0.03;
       want = pick(p);
-      sTarget.copy(target).addScaledVector(right, -0.25); sTarget.y = target.y + 0.5;
+      sTarget.copy(target).addScaledVector(right, -0.45); sTarget.y = target.y + 0.62;
     }
     const k = Math.min(1, dt * (docked ? 1.6 : 3.2));
     head.position.lerp(target, k);
-    scale += ((docked ? 1.9 : 1) - scale) * k; head.scale.setScalar(scale);
+    scale += ((docked ? 1.9 : 0.62) - scale) * k; head.scale.setScalar(scale);
     head.lookAt(p);
     orbits[0].rotation.z = t * 0.9; orbits[1].rotation.z = -t * 0.7;
 

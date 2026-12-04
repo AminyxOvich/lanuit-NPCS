@@ -14,7 +14,7 @@ const COLS = 60, ROWS = 20, N = COLS * ROWS, A = 0.05; // honeycomb: 60 x 20 ato
 const DX = A * Math.sqrt(3) / 2, DY = A * 1.5;
 
 const STAGES = [
-  { tag: '1 · ATOMS', title: 'Carbon atoms', body: 'Everything starts with atoms. In graphene, two bonded carbon atoms sit just 0.14 nanometres apart.', scale: '≈ 0.1 nanometre', color: 0xfff1d6, bonds: 0 },
+  { tag: '1 · ATOMS', title: 'Carbon atoms', body: 'Everything starts with atoms. In graphene, two bonded carbon atoms sit just 0.14 nanometres apart.', scale: '≈ 0.1 nanometre', color: 0xffb070, bonds: 0 },
   { tag: '2 · GRAPHENE', title: 'A honeycomb one atom thick', body: 'Carbon bonds into a flat hexagon sheet. It was first peeled off with sticky tape in 2004 (Nobel Prize in Physics 2010).', scale: '≈ 5 nanometres shown', color: 0x7ff5d0, bonds: 1 },
   { tag: '3 · NANOTUBE', title: 'Roll it up: a nanotube', body: 'Picture the sheet rolled into a tube about a nanometre wide. Real nanotubes are grown from carbon gas on tiny metal catalysts.', scale: '≈ 1 nanometre wide', color: 0x8fe6ff, bonds: 1 },
   { tag: '4 · FIBRE', title: 'Millions of tubes, spun', body: 'Aligned and twisted together, nanotubes become yarn and fibre that are strong, light and conduct electricity.', scale: '≈ 10 micrometres thick', color: 0x6ab4ff, bonds: 0.45 },
@@ -39,7 +39,7 @@ function cloud() {
     const h = Math.sin(k * 12.9898) * 43758.5453, u = h - Math.floor(h);
     const h2 = Math.sin(k * 78.233) * 12543.123, v = h2 - Math.floor(h2);
     const h3 = Math.sin(k * 39.425) * 24634.634, w = h3 - Math.floor(h3);
-    const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1), rr = 0.95 * Math.cbrt(w);
+    const th = u * Math.PI * 2, ph = Math.acos(2 * v - 1), rr = 1.15 * Math.cbrt(w);
     p[k * 3] = Math.sin(ph) * Math.cos(th) * rr * 1.3; p[k * 3 + 1] = Math.cos(ph) * rr; p[k * 3 + 2] = Math.sin(ph) * Math.sin(th) * rr;
   }
   return p;
@@ -133,7 +133,7 @@ export function nanoAssembly() {
   const bgeo = new THREE.BufferGeometry(); bgeo.setAttribute('position', geo.attributes.position); bgeo.setIndex(bondIndex());
   bgeo.boundingSphere = geo.boundingSphere;
   const bondMat = new THREE.LineBasicMaterial({ color: STAGES[1].color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const bonds = new THREE.LineSegments(bgeo, bondMat);
+  const bonds = new THREE.LineSegments(bgeo, bondMat); bonds.visible = false;
   const stage = new THREE.Group(); stage.position.y = 1.55; stage.add(atoms, bonds); g.add(stage);
   const halo = glowSprite(0x9fe8ff, 3.2, 0.12); halo.position.y = 1.55; g.add(halo);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.1, 2.6, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
@@ -141,7 +141,7 @@ export function nanoAssembly() {
 
   const cap = captionScreen();
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.94), new THREE.MeshBasicMaterial({ map: cap.tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-  screen.position.set(0, 3.45, -0.2); screen.rotation.x = 0.12; g.add(screen);
+  screen.position.set(0, 3.05, -0.3); screen.rotation.x = 0.1; g.add(screen);
 
   const colA = new THREE.Color(), colB = new THREE.Color();
   let shown = -1;
@@ -156,8 +156,8 @@ export function nanoAssembly() {
     if (i === 0) for (let k = 0; k < N; k++) { pos[k * 3] += Math.sin(t * 1.3 + k) * 0.03 * wob; pos[k * 3 + 1] += Math.cos(t * 1.1 + k * 1.7) * 0.03 * wob; }
     geo.attributes.position.needsUpdate = true;
     colA.setHex(STAGES[i].color); colB.setHex(STAGES[next].color); ptsMat.color.copy(colA).lerp(colB, m); bondMat.color.copy(ptsMat.color);
-    bondMat.opacity = 0.55 * (STAGES[i].bonds + (STAGES[next].bonds - STAGES[i].bonds) * m);
-    ptsMat.size = i === 4 && m < 0.5 ? 0.04 : 0.05;
+    bondMat.opacity = 0.55 * (STAGES[i].bonds + (STAGES[next].bonds - STAGES[i].bonds) * m); bonds.visible = bondMat.opacity > 0.01;
+    ptsMat.size = (i === 0 && m < 0.5) || (i === 4 && m > 0.5) ? 0.032 : 0.045;
     stage.rotation.y = Math.sin(t * 0.25) * 1.1; // sway, so flat stages never go edge-on for long
     const showing = m > 0.5 ? next : i;
     if (showing !== shown) { shown = showing; cap.draw(showing); }
