@@ -29,6 +29,7 @@ function preflopName([a, b]) {
 export function mountHoldem(root, ctx) {
   const T = ctx.table || null;
   let destroyed = false, ticket = null, eng = null, buyIn = 0, coach = true;
+  let handsDone = 0;                // hands finished this sit-down (no XP for sitting down and leaving)
   let human = null;                 // resolve() of the pending human decision
   let flags = {};                   // seat -> { bluffed, told } for the current hand
   const rebuys = { 1: 0, 2: 0, 3: 0 };
@@ -170,7 +171,7 @@ export function mountHoldem(root, ctx) {
   function sitDown(amount) {
     ticket = ctx.economy.placeBet('poker', amount);
     if (!ticket) { ctx.toast('Not enough coins for that buy-in', 'bad'); return; }
-    buyIn = amount;
+    buyIn = amount; handsDone = 0;
     const bb = Math.max(2, Math.round(amount / 50)), sb = Math.max(1, Math.round(bb / 2));
     eng = createHoldem({ players: SEATS.map((id, s) => ({ id: id || 'you', name: id ? PERSONAS[id].name : 'You', stack: amount, human: s === 0 })), sb, bb });
     Object.keys(rebuys).forEach((k) => (rebuys[k] = 0));
@@ -280,9 +281,9 @@ export function mountHoldem(root, ctx) {
     $('.he-actions').classList.add('live');
     return new Promise((res) => { human = res; }).then(async (a) => {
       human = null;
+      alive(); // destroy() wakes this with a fold after the DOM is gone
       $('.he-actions').classList.remove('live');
       $('.he-raisebox').classList.add('hidden');
-      alive();
       read.acts++; if (a.type === 'raise' || a.type === 'allin') read.aggr++;
       await process(eng.act(0, a));
     });
@@ -318,6 +319,7 @@ export function mountHoldem(root, ctx) {
   let lastShowdown = null;
 
   async function handEnd(e) {
+    handsDone++;
     const winners = Object.keys(e.won).map(Number);
     const hands = e.showdown ? lastShowdown : null;
     lastShowdown = null;
@@ -410,7 +412,7 @@ export function mountHoldem(root, ctx) {
   function cashOut(cleaned = false) {
     if (!ticket) return lobby();
     const stack = P(0).stack;
-    const out = ctx.economy.settle(ticket, stack, { label: `Hold'em: cashed out ${stack}` });
+    const out = ctx.economy.settle(ticket, stack, { label: `Hold'em: cashed out ${stack}`, refund: !handsDone });
     ticket = null;
     const net = out?.net ?? stack - buyIn;
     if (net > 0) { ctx.sfx.win(net >= buyIn); if (net >= buyIn) ctx.celebrate?.(net); }
@@ -460,7 +462,7 @@ export function mountHoldem(root, ctx) {
       if (destroyed) return;
       destroyed = true;
       // leaving mid-hand: you get back what you put in this hand (like the other games' refunds)
-      if (ticket) ctx.economy.settle(ticket, P(0).stack + eng.committed(0), { label: 'Left the Hold\'em table' });
+      if (ticket) ctx.economy.settle(ticket, P(0).stack + eng.committed(0), { label: 'Left the Hold\'em table', refund: !handsDone });
       ticket = null;
       human?.({ type: 'fold' }); // wakes the loop, which then stops
       root.removeEventListener('click', onClick);
