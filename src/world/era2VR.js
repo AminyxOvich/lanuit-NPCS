@@ -83,7 +83,7 @@ function visorCanvas() {
     // the info card, lower right: only while you look at something (fades like the E prompt)
     if (st.card < 0.02) { tex.needsUpdate = true; return; }
     c.globalAlpha = st.card;
-    const cw = Math.min(460, W * 0.36), cx = W * 0.88 - cw, cy = H * 0.42, ch = H * 0.36;
+    const cw = Math.min(460, W * 0.36), cx = W * 0.88 - cw, cy = H * 0.3, ch = H * 0.36; // ends above the museum guide's caption
     c.fillStyle = 'rgba(10,14,22,0.78)'; c.fillRect(cx, cy, cw, ch);
     c.strokeStyle = st.detected ? AMBER : 'rgba(127,230,255,0.6)'; c.lineWidth = 2; c.strokeRect(cx, cy, cw, ch);
     c.fillStyle = st.detected ? AMBER : CYAN; c.fillRect(cx, cy, 6, ch);
