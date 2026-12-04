@@ -15,12 +15,12 @@ const TRACKS = {
 const VOLUME = 0.5, DUCKED = 0.08, FADE = 2.5;
 
 export function createAmbience({ bus, EVENTS }) {
-  let ctx = null, master = null, current = null, muted = false, ducked = false, wanted = 'hub';
+  let ctx = null, master = null, current = null, muted = false, ducked = false, voiceDuck = false, wanted = 'hub';
   const players = new Map(); // name -> { el, gain }
   const listeners = new Set();
   try { muted = localStorage.getItem('m2046-music') === 'off'; } catch { /* private mode */ }
 
-  const level = () => (muted ? 0 : ducked ? DUCKED : VOLUME);
+  const level = () => (muted ? 0 : ducked ? DUCKED : voiceDuck ? VOLUME * 0.35 : VOLUME);
 
   function init() {
     if (ctx) return;
@@ -77,6 +77,8 @@ export function createAmbience({ bus, EVENTS }) {
     get muted() { return muted; },
     get title() { return current ? players.get(current)?.title : TRACKS[wanted].title; },
     onTrack(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Lower the music while the guide speaks. */
+    duckForVoice(on) { voiceDuck = !!on; applyLevel(); },
     toggleMute() {
       muted = !muted;
       try { localStorage.setItem('m2046-music', muted ? 'off' : 'on'); } catch { /* ignore */ }

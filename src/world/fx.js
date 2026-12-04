@@ -335,3 +335,34 @@ export function cofferTexture(rx, ry) {
   cofferCache.set(key, tex);
   return tex;
 }
+
+// ---------- picture light ----------
+let washTex = null;
+/**
+ * Museum picture light: a brass bar lamp on an arm that throws a soft fan of warm light DOWN the wall
+ * (fake light: an additive gradient on the wall, no real light cost). Faces +z; origin = lamp height on the wall.
+ */
+export function pictureLight(width = 1.6, { color = 0xffd9a0, drop = 2.3, strength = 0.55 } = {}) {
+  washTex ??= canvasTexture(128, 256, (g, W, H) => {
+    const img = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const v = y / H, u = (x / W - 0.5) * 2;
+      const spread = 0.35 + 0.65 * v;                       // the fan widens as it goes down
+      const across = Math.max(0, 1 - (u / spread) ** 2);
+      const a = Math.pow(1 - v, 1.6) * across * (0.6 + 0.4 * Math.exp(-v * 6));
+      const i = (y * W + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
+    }
+    g.putImageData(img, 0, 0);
+  });
+  const g = new THREE.Group();
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), brassMat); arm.rotation.x = Math.PI / 2 - 0.5; arm.position.set(0, 0.07, 0.14); g.add(arm);
+  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.03), brassMat); mount.position.set(0, 0, 0.015); g.add(mount);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, width * 0.7, 12, 1, false, 0, Math.PI), brassMat);
+  shade.rotation.z = Math.PI / 2; shade.rotation.y = 0; shade.position.set(0, 0.16, 0.28); g.add(shade);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(width * 0.66, 0.012, 0.04), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+  bulb.position.set(0, 0.13, 0.28); g.add(bulb);
+  const wash = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.3, drop), new THREE.MeshBasicMaterial({ map: washTex, color, transparent: true, opacity: strength, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  wash.position.set(0, 0.12 - drop / 2, 0.012); g.add(wash);
+  const halo = glowSprite(color, 0.5, 0.35); halo.position.set(0, 0.12, 0.3); g.add(halo);
+  return shared(g);
+}

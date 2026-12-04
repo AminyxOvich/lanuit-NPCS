@@ -9,8 +9,12 @@
 //   slot_exhibit_<n>    -> where exhibit n (0,1,2…) is placed in the gallery
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const loader = new GLTFLoader();
+// Draco-compressed GLBs (e.g. NASA 3D Resources) need the decoder; it ships with three.js and is
+// copied to public/assets/models/draco/ so the game works offline.
+const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}assets/models/draco/`);
+const loader = new GLTFLoader().setDRACOLoader(draco);
 const cache = new Map();
 
 export async function loadModel(name) {
