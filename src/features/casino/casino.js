@@ -40,6 +40,7 @@ const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh
  * @param {number} o.era              1..4 (museum era the player is in)
  * @param {() => number} o.getCoins
  * @param {(r:{won:boolean,reward:number,bet:number}) => void} o.report
+ * @param {(x:{xp:number,game:string,net:number}) => void} [o.reportXP]  optional XP channel
  * @param {() => void} [o.onClose]
  * @param {(evt:{type:string,detail:object}) => void} [o.onEvent]
  * @param {number} [o.minBet]
@@ -59,6 +60,7 @@ export function createCasino(o) {
   const economy = createEconomy({
     getCoins: o.getCoins,
     report: o.report,
+    reportXP: (x) => o.reportXP?.(x),
     emit,
     rules: { ...CASINO_RULES, minBet: o.minBet || CASINO_RULES.minBet },
   });
@@ -72,7 +74,9 @@ export function createCasino(o) {
       <div class="goal"><div class="goal-text"></div></div>
       <div class="wallet">
         <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b></div>
-        <div class="session" title="This visit"><span>SESSION</span><b>0</b></div>
+        <div class="session" title="Tokens won or lost this visit"><span>SESSION</span><b>0</b></div>
+        <div class="session xp hidden" title="Experience earned at the casino this visit"><span>XP</span><b>0</b></div>
+        <button class="icon-btn practice-off hidden" data-act="practice-off" title="Leave the practice table">Practice ✕</button>
         <button class="icon-btn" data-act="mute" title="Sound on/off">🔊</button>
       </div>
     </header>
@@ -148,6 +152,11 @@ export function createCasino(o) {
   function syncHud() {
     if (destroyed) return;
     $('.coins b').textContent = economy.coins().toLocaleString();
+    $('.coins').classList.toggle('practice', economy.practice);
+    $('.coins').title = economy.practice ? 'Practice chips: not real tokens, no rewards' : 'Virtual tokens';
+    $('.practice-off').classList.toggle('hidden', !economy.practice);
+    $('.session.xp').classList.toggle('hidden', !o.reportXP);
+    $('.session.xp b').textContent = '+' + economy.session().xp;
     const net = economy.session().net;
     const s = $('.session b');
     s.textContent = (net > 0 ? '+' : '') + net;
@@ -204,17 +213,29 @@ export function createCasino(o) {
 
   function handleInternal(type, detail) {
     if (destroyed) return;
-    if (type === 'coins') syncHud();
+    if (type === 'coins' || type === 'practice') syncHud();
+    if (type === 'practice') toast(detail.on ? `Practice table: ${detail.chips} play chips, nothing is won or lost for real` : 'Back to real tokens', 'good');
     if (type === 'outcome') {
       syncHud();
       roundCount++;
       if (roundCount % 3 === 0 && active) showFact(GAMES[active.id].facts || active.id);
     }
     if (type === 'bankrupt') {
-      setTimeout(() => !destroyed && modal(
-        '<h3>Out of tokens</h3><p>Head back to the museum: exhibits, quizzes and hidden anomalies help you move on.</p>',
-        [{ label: 'Back to the museum', onClick: () => leave() }, { label: 'Stay and watch' }],
-      ), 1200);
+      setTimeout(() => {
+        if (destroyed) return;
+        if (detail.practice) {
+          modal('<h3>Practice chips gone</h3><p>Practice is over. Your real tokens are untouched.</p>',
+            [{ label: 'Back to the museum', onClick: () => leave() }, { label: 'Stay and watch', onClick: () => { economy.stopPractice(); syncHud(); } }]);
+          return;
+        }
+        modal(
+          `<h3>Out of tokens</h3><p>Exhibits, quizzes and hidden anomalies in the museum help you move on.</p>
+           <p class="muted">Or keep learning the games at the practice table: ${economy.rules.practiceChips} play chips, no rewards, nothing reported.</p>`,
+          [{ label: 'Back to the museum', onClick: () => leave() },
+            { label: 'Practice table', onClick: () => { economy.startPractice(); syncHud(); } },
+            { label: 'Stay and watch' }],
+        );
+      }, 1200);
     }
   }
 
@@ -273,6 +294,7 @@ export function createCasino(o) {
     switch (b.dataset.act) {
       case 'close': closeGame(); break;
       case 'fact': showFact(active?.id || 'casino'); break;
+      case 'practice-off': if (!economy.stopPractice()) toast('Finish the current round first', 'bad'); syncHud(); break;
       case 'mute': sfx.setMuted(!sfx.muted); b.textContent = sfx.muted ? '🔇' : '🔊'; break;
     }
   });

@@ -52,6 +52,9 @@
 .casino-root .wallet { display: flex; gap: 8px; align-items: center; }
 .casino-root .coins, .casino-root .session { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-radius: var(--radius); background: var(--c-panel); font: 700 16px var(--font-display); }
 .casino-root .coins b { color: var(--c-accent); min-width: 3ch; }
+.casino-root .coins.practice { outline: 2px dashed var(--c-accent-2); }
+.casino-root .coins.practice::after { content: 'PRACTICE'; font: 700 10px var(--font-body); letter-spacing: .12em; color: var(--c-accent-2); }
+.casino-root .session.xp b { color: var(--c-good); }
 .casino-root .session span { font-size: 11px; color: var(--c-muted); }
 .casino-root .session b.up { color: var(--c-good); } .casino-root .session b.down { color: var(--c-bad); }
 
@@ -211,6 +214,12 @@
 .casino-root .hand-area { min-height: 160px; }
 .casino-root .hand-label { font: 700 14px var(--font-display); margin-bottom: 6px; color: #fffd; }
 .casino-root .hand-label .val { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 99px; background: #0007; color: var(--c-accent); }
+.casino-root .bj-hands { display: flex; gap: 28px; flex-wrap: wrap; }
+.casino-root .bj-hand { padding: 6px 10px 10px; border-radius: var(--radius); border: 2px solid transparent; transition: border-color .2s, opacity .2s; }
+.casino-root .bj-hand.active { border-color: var(--c-accent); box-shadow: var(--glow); }
+.casino-root .bj-hand.lost { opacity: .6; }
+.casino-root .bj-hand.won { border-color: var(--c-good); }
+.casino-root .hand-bet { font-size: 11px; color: #fffa; margin-left: 4px; }
 .casino-root .hand { display: flex; gap: 8px; flex-wrap: wrap; }
 .casino-root .hand .card + .card { margin-left: -30px; }
 .casino-root .bj-msg { text-align: center; font: 900 30px var(--font-display); min-height: 40px; letter-spacing: .05em; }
