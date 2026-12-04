@@ -375,10 +375,21 @@ export function buildEra2Wing(group, colliders, kit) {
 
   // --- main hall shell with openings ---
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 30), style.floor); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, GZ); group.add(floor);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(16, 30), new THREE.MeshBasicMaterial({ map: starCeiling(), toneMapped: false, color: 0xb8c0d8 }));
-  ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, GZ); ceil.raycast = () => {}; group.add(ceil);
-  for (const x of [-4, 0, 4]) boxAt(group, 0.22, 0.28, 30, darkWood, x, H - 0.14, GZ); // ceiling beams
-  for (const z of [GZ - 10, GZ - 2, GZ + 6]) boxAt(group, 16, 0.24, 0.22, darkWood, 0, H - 0.12, z);
+  // curved ceiling: a shallow barrel vault (2.6 m rise) springing from the wall tops, painted with the Milky Way
+  const RISE_V = 2.6, VR = (8 * 8 + RISE_V * RISE_V) / (2 * RISE_V), VA = Math.asin(8 / VR), VCY = H + RISE_V - VR;
+  const vaultY = (x) => VCY + Math.sqrt(VR * VR - x * x);
+  const sky = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/textures/era2/milky-way.webp`);
+  sky.colorSpace = THREE.SRGBColorSpace; sky.center.set(0.5, 0.5); sky.rotation = Math.PI / 2; // long side of the photo runs down the hall
+  const vault = new THREE.Mesh(new THREE.CylinderGeometry(VR, VR, 30, 48, 1, true, -VA, 2 * VA),
+    new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide, toneMapped: false, color: 0xc8ccdc }));
+  vault.rotation.x = -Math.PI / 2; vault.position.set(0, VCY, GZ); vault.raycast = () => {}; group.add(vault);
+  for (const z of [GZ - 10, GZ - 2, GZ + 6]) { // dark oak ribs following the curve
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(VR - 0.08, 0.13, 6, 40, 2 * VA), darkWood);
+    rib.rotation.z = Math.PI / 2 - VA; rib.position.set(0, VCY, z); rib.raycast = () => {}; group.add(rib);
+  }
+  const lunette = new THREE.Shape(), lunetteMat = walls.clone(); lunetteMat.side = THREE.DoubleSide; lunette.moveTo(-8, H); // fill the end walls up to the arch
+  for (let i = 0; i <= 24; i++) { const x = -8 + (16 * i) / 24; lunette.lineTo(x, vaultY(x)); }
+  for (const z of [GZ - 14.8, GZ + 14.8]) { const m = new THREE.Mesh(new THREE.ShapeGeometry(lunette), lunetteMat); m.position.z = z; group.add(m); }
   wall(0, GZ - 15, 16, T); wall(0, GZ + 15, 16, T);
   const segs = (x, gaps) => {
     let z0 = GZ - 15;
@@ -425,10 +436,10 @@ export function buildEra2Wing(group, colliders, kit) {
   // ceiling: the gold mirror mobile, an armillary sphere, celestial globes on chains
   const mobile = new THREE.Group(); const mirrors = mirrorMobile(); mirrors.rotation.x = 1.05; // face tipped down toward visitors
   mobile.add(mirrors); mobile.userData.spin = 0.06; put(group, mobile, 0, 4.55, GZ + 6.5);
-  chains(group, [0], H, 5.4, GZ + 6.5);
+  chains(group, [0], vaultY(0), 5.4, GZ + 6.5);
   put(group, glowSprite(0xffc860, 4.5, 0.16), 0, 4.55, GZ + 6.5);
-  const arm = armillary(1.3); put(group, arm, 0, 4.2, GZ - 2.5); chains(group, [0], H, 5.5, GZ - 2.5);
-  for (const [x, z] of [[-3.4, GZ - 9], [3.4, GZ - 9], [-3.4, GZ + 1], [3.4, GZ + 1]]) { put(group, celestialGlobe(0.45), x, 4.1, z); chains(group, [x], H, 4.6, z); }
+  const arm = armillary(1.3); put(group, arm, 0, 4.2, GZ - 2.5); chains(group, [0], vaultY(0), 5.5, GZ - 2.5);
+  for (const [x, z] of [[-3.4, GZ - 9], [3.4, GZ - 9], [-3.4, GZ + 1], [3.4, GZ + 1]]) { put(group, celestialGlobe(0.45), x, 4.1, z); chains(group, [x], vaultY(x), 4.6, z); }
 
   // floor: reading tables, armchairs, telescopes, globes, an orrery at the far end
   for (const [x, z] of [[-4.2, GZ + 4.5], [4.2, GZ + 4.5]]) {
