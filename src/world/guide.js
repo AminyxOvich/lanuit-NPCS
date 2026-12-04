@@ -17,7 +17,7 @@ const GZ = -60; // gallery centre (same as museumScene.js); every era wing share
 // Which room a position is in. Side rooms only exist in wings that have them (eras 1 to 3);
 // elsewhere these areas are outside the walls, so the player is never there.
 function roomAt(x, z) {
-  if (x > 8.1) return 'right'; // the room behind the right-hand door (era 3: its corridor and the Ocean Room)
+  if (x > 8.1) return 'right'; // the room(s) behind the right-hand door(s), corridors included (era 3)
   if (x < -8.1 && z > GZ + 3 && z < GZ + 13) return 'left1';
   if (x < -8.1 && z > GZ - 9 && z < GZ + 1) return 'left2';
   return 'hall';
@@ -33,7 +33,8 @@ export const DEFAULT_SPOTS = {
 
 /** Wings whose right-hand room is not where eras 1 and 2 have it, by gallery style kind. */
 export const SPOTS_BY_KIND = {
-  archive: { right: [{ x: 14.4, z: GZ + 5.4 }] }, // era 3: inside the Ocean Room, beside its door
+  // era 3: two right-hand rooms behind corridors; the nearer one is used (Quantum, then Compute & Energy)
+  labs: { right: [{ x: 14.4, z: GZ + 6.2 }, { x: 13.6, z: GZ - 5.2 }] },
 };
 
 export function createGuide(scene, groundAt) {
