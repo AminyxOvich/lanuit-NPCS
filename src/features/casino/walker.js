@@ -5,30 +5,38 @@
 // moves while the casino says so, takes its keys from casino.js (which stops them reaching the
 // museum underneath) and removes every listener on dispose().
 import * as THREE from 'three';
-import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
 export const EYE = 1.65;
 const WALK = 4.2, SPRINT = 7.5, TURN = 2.2, RADIUS = 0.35;
 
 export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
-  const plc = new PointerLockControls(camera, dom);
   const keys = new Set();
+  const isLocked = () => document.pointerLockElement === dom;
   let enabled = false, dragging = false, face = null, auto = null;
   const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 
-  const onDown = (e) => { dragging = enabled && !plc.isLocked && e.button === 0; };
+  const onDown = (e) => { dragging = enabled && !isLocked() && e.button === 0; };
   const onUp = () => { dragging = false; };
-  const onMove = (e) => {
-    if (!dragging || !enabled || plc.isLocked) return;
+  // Mouse look. Browsers sometimes report one huge movementX right after locking or when the
+  // frame rate drops: those spikes are what made the view "jump", so they are clamped.
+  const look = (mx, my, k) => {
+    if (Math.abs(mx) > 400 || Math.abs(my) > 400) return; // a bogus spike: ignore it
+    mx = Math.max(-120, Math.min(120, mx)); my = Math.max(-120, Math.min(120, my));
     face = null;
     camera.rotation.order = 'YXZ';
-    camera.rotation.y -= e.movementX * 0.004;
-    camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - e.movementY * 0.004));
+    camera.rotation.y -= mx * k;
+    camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - my * k));
+    camera.rotation.z = 0;
   };
+  const onMove = (e) => {
+    if (!enabled || isLocked() || !dragging) return;
+    look(e.movementX, e.movementY, 0.004);
+  };
+  const onLockedMove = (e) => { if (enabled && isLocked()) look(e.movementX, e.movementY, 0.0022); };
+  document.addEventListener('mousemove', onLockedMove);
   dom.addEventListener('pointerdown', onDown);
   window.addEventListener('pointerup', onUp);
   dom.addEventListener('pointermove', onMove);
-  plc.addEventListener('change', () => { face = null; });
 
   function blocked(x, z) {
     if (x < bounds.minX + RADIUS || x > bounds.maxX - RADIUS || z < bounds.minZ + RADIUS || z > bounds.maxZ - RADIUS) return true;
@@ -38,15 +46,19 @@ export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
 
   return {
     get enabled() { return enabled; },
-    get locked() { return plc.isLocked; },
+    get locked() { return isLocked(); },
     setEnabled(v) {
       enabled = v; keys.clear(); dragging = false; face = null;
-      if (!v && plc.isLocked) plc.unlock();
+      if (!v && isLocked()) document.exitPointerLock?.();
       if (v) { camera.rotation.order = 'YXZ'; camera.rotation.z = 0; }
     },
     lock() {
       if (!enabled) return;
-      try { dom.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: drag to look instead */ }
+      // unadjustedMovement: raw mouse deltas, no OS acceleration (smoother, fewer spikes) where supported
+      try {
+        const r = dom.requestPointerLock?.({ unadjustedMovement: true });
+        r?.catch?.(() => { try { dom.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused */ } });
+      } catch { try { dom.requestPointerLock?.(); } catch { /* refused: drag to look instead */ } }
     },
     key(code, down) { if (down) keys.add(code); else keys.delete(code); },
     clearKeys() { keys.clear(); },
@@ -88,8 +100,8 @@ export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
       if (stuck || !blocked(p.x, p.z + move.z)) p.z += move.z;
     },
     dispose() {
-      if (plc.isLocked) plc.unlock();
-      plc.dispose();
+      if (isLocked()) document.exitPointerLock?.();
+      document.removeEventListener('mousemove', onLockedMove);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       dom.removeEventListener('pointermove', onMove);

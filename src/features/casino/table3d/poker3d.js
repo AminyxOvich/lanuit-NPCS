@@ -52,9 +52,9 @@ export function createPoker3D(ctx) {
   // where the lower middle of the screen meets the felt: your cards go there, your line just above
   const cam = new THREE.PerspectiveCamera(room.camera.fov, room.camera.aspect || 1.6, 0.05, 50);
   cam.position.copy(view.eye); cam.lookAt(view.look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, -0.56), cam);
+  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, -0.4), cam);
   const hit = rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -A.felt), new THREE.Vector3());
-  if (hit) { crew.table.mineAt?.(hit); meTag.position.copy(hit).add(new THREE.Vector3(0, 0.2, 0)); }
+  if (hit) { crew.table.mineAt?.(hit); meTag.position.copy(hit).add(new THREE.Vector3(0, 0.12, 0)); }
   else meTag.position.copy(view.look);
   sprites.add(potTag, meTag);
 

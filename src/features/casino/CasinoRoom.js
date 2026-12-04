@@ -11,6 +11,7 @@ import { loadModel } from '../../world/assetLoader.js';
 import { doubleDoor, createDoorController } from '../../world/doors.js'; // the museum's own doors and their swing
 import { addTableCrew } from './tableCrew.js';
 import { createWalker, EYE } from './walker.js';
+import { createTableBar } from './table3d/tablebar.js';
 import { buildRouletteTable } from './table3d/roulette3d.js';
 import { buildSlotCabinet } from './table3d/slots3d.js';
 
@@ -106,7 +107,7 @@ export class CasinoRoom {
 
     const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 2x + bloom was heavy next to the museum renderer
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -140,6 +141,7 @@ export class CasinoRoom {
     this.bindEvents();
     // You walk in like any museum room: first person, through the casino's double doors.
     this.buildEntrance();
+    this.tableBar = createTableBar(this.scene); // the game's options as buttons on the table
     this.walker = createWalker(this.camera, this.renderer.domElement, {
       bounds: { minX: -ROOM.w / 2 + 0.3, maxX: ROOM.w / 2 - 0.3, minZ: -ROOM.d / 2 + 0.3, maxZ: ROOM.d / 2 - 0.3 },
       colliders: () => this.colliders(),
@@ -597,6 +599,8 @@ export class CasinoRoom {
       if (this.activeGame) {
         // playing at a table: clicks go to the game (chips on the layout, slot buttons...)
         this.raycaster.setFromCamera(this.pointer, this.camera);
+        const b = this.tableBar.hit(this.raycaster);
+        if (b) { if (b.control.on !== false) this.opts.onBarAct?.(b.id); return; }
         this.activeGame.pick?.(this.raycaster);
         return;
       }
@@ -621,7 +625,9 @@ export class CasinoRoom {
     if (this.activeGame) {
       // GTA-style tooltip: what the thing under the cursor does, and its key
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const tip = this.activeGame.hoverInfo?.(this.raycaster) || null;
+      const b = this.tableBar.hit(this.raycaster);
+      const tip = b ? `<b>${b.control.label}</b>${b.control.caps?.length ? ` · key ${b.control.caps.map((k) => `<kbd>${k}</kbd>`).join('')}` : ''}${b.control.on === false ? ' · not now' : ''}`
+        : this.activeGame.hoverInfo?.(this.raycaster) || null;
       this.renderer.domElement.style.cursor = tip ? 'pointer' : 'grab';
       this.opts.onTip?.(tip, this.pointerPx);
       return;
@@ -699,6 +705,7 @@ export class CasinoRoom {
     this.intro = null;
     this.flyTo = { t: 0, fromT: c.target.clone(), toT: look.clone(), fromP: this.camera.position.clone(), toP: eye.clone() };
     this.homeView = { eye: eye.clone(), look: look.clone() }; // Q comes back here
+    this.tableBar.place(eye, look);
     this.applyViewShift();
   }
 
@@ -757,7 +764,7 @@ export class CasinoRoom {
   /** Enter or leave play mode for a station. */
   setPlaying(station, game) {
     this.activeGame = game || null;
-    if (!game) { this.homeView = null; this.opts.onTip?.(null); }
+    if (!game) { this.homeView = null; this.opts.onTip?.(null); this.tableBar.hide(); }
     this.seatedAt = game ? station : null;
     Object.entries(this.stations).forEach(([id, s]) => {
       s.userData.label.visible = !game;

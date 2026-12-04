@@ -542,3 +542,5 @@
 .casino-root:not(.panel-open):not(.playing) .dock { padding: 6px 10px; gap: 8px; }
 .casino-root:not(.panel-open):not(.playing) .game-btn { flex-direction: row; min-width: 0; padding: 5px 9px; gap: 5px; }
 .casino-root:not(.panel-open):not(.playing) .era-switch button { padding: 3px 8px; }
+/* the game's options live on the table now (table3d/tablebar.js); the bar keeps the status line */
+.casino-root.playing .playbar .pb-keys { display: none; }

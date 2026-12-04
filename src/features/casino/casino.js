@@ -159,6 +159,7 @@ export function createCasino(o) {
         el.classList.remove('hidden');
       },
       // at a table: what the thing under the cursor does, next to the cursor
+      onBarAct: (id) => { if (!active?.three) return; sfx.unlock(); sfx.click?.(); active.api.act(id); ui.refresh(); },
       onTip: (text, at) => {
         const el = $('.cz-tip');
         if (!text || !at) return el.classList.add('hidden');
@@ -182,6 +183,7 @@ export function createCasino(o) {
     $('.panel .era-tag').textContent = `${e.years} skin`;
     $('.goal-text').innerHTML = `<b>${e.name}</b> · ${e.tagline}`;
     room?.setEra(era, e.deck ? deckUrl(e.deck) : null);
+    room?.tableBar.setEra({ accent: e.ui['--c-accent'] || '#ffd166' });
     setCardDeck(e.deck && deckReady[e.deck] ? deckUrl(e.deck) : null);
     if (e.deck && deckReady[e.deck] === undefined) {
       const forEra = era;
@@ -294,6 +296,7 @@ export function createCasino(o) {
     status(text, kind = '') { const el = $('.pb-status'); el.textContent = text; el.className = `pb-status ${kind}`; },
     refresh() {
       if (!active?.three || !active.api) return;
+      room?.tableBar.set(active.api.controls()); // the same options as buttons on the table itself
       $('.pb-keys').innerHTML = active.api.controls().filter((c) => !c.hidden).map((c) =>
         `<button class="pb-key ${c.on ? '' : 'off'} ${c.active ? 'active' : ''}" data-ctl="${c.id}" ${c.on ? '' : 'disabled'}><span class="caps">${(c.caps || []).map((k) => `<kbd>${k}</kbd>`).join('')}</span>${c.label}</button>`).join('');
       syncHud();
