@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { loadModel, extractMarkers } from './assetLoader.js';
 import { CONTENT, getEra } from '../core/config.js';
+import { createHologram } from '../features/mascot/hologram.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
 const GZ = -60; // gallery sits far from the hub; we teleport between them
@@ -84,8 +85,11 @@ function buildHubFixtures(group, colliders, interactables) {
   // Welcome plinth in the centre (mascot / guided tour anchor)
   const plinth = box(1.4, 1.1, 1.4, 0x2b2f3a); plinth.position.set(0, 0.55, 0); group.add(plinth);
   colliders.push({ minX: -0.7, maxX: 0.7, minZ: -0.7, maxZ: 0.7 });
-  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshStandardMaterial({ color: 0xe0a458, emissive: 0x6a4010, flatShading: true }));
-  orb.position.set(0, 1.7, 0); orb.userData.spin = 0.6; group.add(orb);
+  // Chrono, the hologram guide, stands on the welcome plinth (src/features/mascot/hologram.js)
+  const chrono = createHologram({ scale: 1.05 });
+  chrono.group.position.set(0, 1.1, 0);
+  chrono.group.userData.interact = { type: 'mascot', label: 'Talk to Chrono' };
+  group.add(chrono.group); interactables.push(chrono.group);
 
   // Casino door (east wall) and Info ou Intox terminal (west wall)
   const casino = sign([['CASINO DU TEMPS', 44, '#ff7a5c'], ['Virtual tokens only', 24]], 2.6, 1.3, { accent: '#ff7a5c' });
@@ -97,6 +101,7 @@ function buildHubFixtures(group, colliders, interactables) {
   fact.position.set(-11.75, 2.2, 0); fact.rotation.y = Math.PI / 2;
   fact.userData.interact = { type: 'factcheck', label: 'Check a claim' };
   group.add(fact); interactables.push(fact);
+  return chrono;
 }
 
 function buildPortals(group, unlockedEras) {
@@ -184,6 +189,7 @@ export function createMuseum(scene) {
   let hubColliders = [], hubInteractables = [], portals = [], portalGroup = new THREE.Group();
   let gallery = null, galleryColliders = [], galleryInteractables = [];
   const spinners = [];
+  let chrono = null; // hub hologram
 
   async function buildHub(unlockedEras) {
     const shell = new THREE.Group();
@@ -193,7 +199,7 @@ export function createMuseum(scene) {
       if (m.markers.spawn) Object.assign(HUB.spawn, { x: m.markers.spawn.x, z: m.markers.spawn.z });
     } else buildHubShell(shell, hubColliders);
     hub.add(shell);
-    buildHubFixtures(hub, hubColliders, hubInteractables);
+    chrono = buildHubFixtures(hub, hubColliders, hubInteractables);
     hub.add(portalGroup);
     portals = buildPortals(portalGroup, unlockedEras);
     collectSpinners();
@@ -231,6 +237,11 @@ export function createMuseum(scene) {
         .filter((o) => o.userData.interact.type === 'exhibit' && o.position.distanceTo(new THREE.Vector3(pos.x, 0, pos.z)) < radius)
         .map((o) => o.userData.interact.exhibitId);
     },
-    update(dt) { for (const s of spinners) s.rotation.y += s.userData.spin * dt; },
+    update(dt, t = performance.now() / 1000) {
+      for (const s of spinners) s.rotation.y += s.userData.spin * dt;
+      chrono?.update(dt, t);
+    },
+    /** The hub hologram (Chrono): turn its head toward a point, e.g. the camera. */
+    chronoLookAt(v) { chrono?.lookAt(v); },
   };
 }

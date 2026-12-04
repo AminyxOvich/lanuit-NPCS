@@ -115,6 +115,7 @@ export function createCasino(o) {
         hint.classList.remove('hidden');
       },
     });
+    if (import.meta.env?.DEV) window.casinoRoom = room; // debugging handle (dev only)
   } catch (err) {
     console.warn('[casino] WebGL unavailable, running 2D only', err);
     root.classList.add('no-webgl');
@@ -225,9 +226,13 @@ export function createCasino(o) {
     $('.panel').classList.remove('hidden');
     $('.panel').dataset.game = id;
     root.classList.add('panel-open');
-    const ctx = { economy, sfx, toast, celebrate, showFact, get era() { return era; } };
+    // Card tables: you sit down facing Chrono, the hologram dealer, who deals each card (tableCrew.js).
+    const seated = (id === 'blackjack' || id === 'poker') && !!room?.crews;
+    root.classList.toggle('seated', seated);
+    const tableSfx = seated ? { ...sfx, card: () => { sfx.card(); room.dealerDeal(); } } : sfx;
+    const ctx = { economy, sfx: tableSfx, toast, celebrate, showFact, get era() { return era; } };
     active = { id, api: g.mount($('.game-mount'), ctx, opts) };
-    room?.focus(id);
+    if (seated) room.seat(id); else room?.focus(id);
     showFact(id);
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
     emit('open', { game: id });
@@ -238,7 +243,8 @@ export function createCasino(o) {
     active.api?.destroy();
     active = null;
     $('.panel').classList.add('hidden');
-    root.classList.remove('panel-open');
+    root.classList.remove('panel-open', 'seated');
+    room?.stand();
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.remove('active'));
     syncHud();
   }

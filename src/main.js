@@ -69,6 +69,12 @@ interactions.onInteract('portal', ({ eraId, locked }) => {
   enterEra(eraId);
 });
 interactions.onInteract('return', () => goHub());
+// Chrono's hologram on the hub plinth: pressing E makes the guide talk (shown in the mascot bubble).
+interactions.onInteract('mascot', () => {
+  const s = gameStore.getSnapshot();
+  const open = s.unlockedEras.map((id) => getEra(id).label).join(', ');
+  bus.emit(EVENTS.MASCOT_SAY, { text: `I'm Chrono, a hologram sent back from 2046. Open eras: ${open}. Portals are north, the casino is east, Info ou Intox is west.`, mood: 'happy' });
+});
 
 function openExhibit(exhibitId, eraId) {
   const era = getEra(eraId), exhibit = era?.exhibits.find((e) => e.id === exhibitId);
@@ -207,7 +213,8 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   player.update(dt);
   interactions.update();
-  museum.update(dt);
+  museum.update(dt, clock.elapsedTime);
+  museum.chronoLookAt(camera.position);
   if ((nearbyTimer += dt) > 0.5) { nearbyTimer = 0; gameStore.setNearby(museum.nearbyExhibits(camera.position)); }
   renderer.render(scene, camera);
 });
