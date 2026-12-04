@@ -4,6 +4,7 @@
 export const ERAS = {
   1: {
     id: 1,
+    deck: 'simple', // card sprite sheet in public/assets/casino/cards/ (Oxygen3D, CC-BY 4.0)
     years: '2006–2015',
     name: 'Velvet Vegas',
     tagline: 'Mechanical reels, green felt and the first mobile slots.',
@@ -30,6 +31,7 @@ export const ERAS = {
   },
   2: {
     id: 2,
+    deck: 'anime', // card sprite sheet in public/assets/casino/cards/ (Oxygen3D, CC-BY 4.0)
     years: '2016–2025',
     name: 'Neon Mobile',
     tagline: 'Swipe-to-spin, live dealers on your phone, Megaways madness.',
@@ -56,6 +58,7 @@ export const ERAS = {
   },
   3: {
     id: 3,
+    deck: 'cyberpunk', // card sprite sheet in public/assets/casino/cards/ (Oxygen3D, CC-BY 4.0)
     years: '2026–2035',
     name: 'Holo Lounge',
     tagline: 'Mixed-reality tables, holographic chips and AI dealers.',
@@ -82,6 +85,7 @@ export const ERAS = {
   },
   4: {
     id: 4,
+    deck: 'fantasy', // card sprite sheet in public/assets/casino/cards/ (Oxygen3D, CC-BY 4.0)
     years: '2036–2046',
     name: 'Quantum Garden',
     tagline: 'Bioluminescent tables where every spin is a quantum coin-flip. (Scenario)',

@@ -74,11 +74,23 @@ export function bjValue(cards) {
 export const isBlackjack = (cards) => cards.length === 2 && bjValue(cards).total === 21;
 
 // ---------- DOM ----------
+// Optional image deck: a sprite sheet of 13 columns (2..A) x 5 rows (♠ ♥ ♦ ♣, then the back
+// in the first cell). Set per era by casino.js; null = cards drawn with CSS.
+let deckUrl = null;
+export function setCardDeck(url) { deckUrl = url; }
+
+const sheetPos = (col, row) => `${(col / 12) * 100}% ${(row / 4) * 100}%`;
+
 export function cardEl(card, { faceDown = false, delay = 0 } = {}) {
   const el = document.createElement('div');
   el.className = 'card' + (faceDown ? ' face-down' : '') + (card && isRed(card) ? ' red' : '');
   el.style.animationDelay = `${delay}ms`;
-  if (card) {
+  if (card && deckUrl) {
+    el.classList.add('img-deck');
+    const front = `background-image:url(${deckUrl});background-position:${sheetPos(card.value - 2, SUITS.indexOf(card.suit))}`;
+    const back = `background-image:url(${deckUrl});background-position:${sheetPos(0, 4)}`;
+    el.innerHTML = `<div class="card-inner"><div class="card-front" style="${front}" aria-label="${card.rank}${card.suit}"></div><div class="card-back" style="${back}"></div></div>`;
+  } else if (card) {
     el.innerHTML = `
       <div class="card-inner">
         <div class="card-front">

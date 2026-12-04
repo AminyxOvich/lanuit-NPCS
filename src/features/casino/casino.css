@@ -105,6 +105,7 @@
 .casino-root .fact-year .spec { display: inline-block; vertical-align: middle; font: 700 10px var(--font-body); letter-spacing: .1em; text-transform: uppercase; padding: 4px 6px; border-radius: 4px; background: var(--c-accent-2); color: #111; }
 .casino-root .fact-text { margin: 0; line-height: 1.5; font-size: 15px; }
 .casino-root .fact-src { color: var(--c-accent-2); font-size: 12px; }
+.casino-root .fact-note.credits { margin-top: 6px; } .casino-root .fact-note.credits a { color: var(--c-muted); }
 .casino-root .fact-note { margin-top: auto; font-size: 11px; color: var(--c-muted); }
 .casino-root .win-readout { text-align: center; min-height: 28px; margin: 12px 0 4px; font: 600 18px var(--font-display); }
 .casino-root .win-readout b { color: var(--c-good); font-size: 1.2em; }
@@ -202,6 +203,8 @@
 .casino-root .card .corner { position: absolute; font: 800 16px/1 var(--font-display); text-align: center; }
 .casino-root .card .corner.tl { top: 6px; left: 7px; } .casino-root .card .corner.br { bottom: 6px; right: 7px; transform: rotate(180deg); }
 .casino-root .card .pip { font-size: 44px; }
+.casino-root .card.img-deck .card-front, .casino-root .card.img-deck .card-back { background-size: 1300% 500%; background-repeat: no-repeat; border: none; image-rendering: auto; }
+.casino-root .card.img-deck .card-front { background-color: #fff; }
 .casino-root .felt { background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--c-felt) 80%, #fff), var(--c-felt) 70%); border-radius: calc(var(--radius) + 10px); padding: 18px; box-shadow: inset 0 0 60px #0009, var(--glow); }
 .casino-root .blackjack { display: flex; flex-direction: column; gap: 10px; min-height: 520px; }
 .casino-root .bj-rules { text-align: center; font: 700 12px var(--font-display); letter-spacing: .2em; color: #ffffffa0; border: 1px solid #ffffff40; border-radius: 99px; padding: 6px; }

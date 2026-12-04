@@ -329,12 +329,16 @@ export class CasinoRoom {
     leg.position.y = 0.42;
     g.add(top, rim, leg);
     // a few cards & chips
-    const cardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    this.tableCards = this.tableCards || [];
     for (let i = 0; i < (kind === 'blackjack' ? 4 : 5); i++) {
-      const card = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.01, 0.32), cardMat);
-      card.position.set(-0.5 + i * 0.26, 0.98, kind === 'blackjack' ? 0.5 : 0);
-      card.rotation.y = (Math.random() - 0.5) * 0.3;
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.32), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: THREE.DoubleSide }));
+      card.rotation.x = -Math.PI / 2;
+      card.rotation.z = (Math.random() - 0.5) * 0.3;
+      card.position.set(-0.5 + i * 0.26, 0.975, kind === 'blackjack' ? 0.5 : 0);
+      // which card it shows: [column 0..12 (2..A), row 0..3 (suit)], or the back for the last blackjack card
+      card.userData.cell = kind === 'blackjack' && i === 3 ? [0, 4] : [Math.floor(Math.random() * 13), Math.floor(Math.random() * 4)];
       g.add(card);
+      this.tableCards.push(card);
     }
     const chipCols = [0xc1121f, 0x1d4ed8, 0x15803d, 0x111111, 0xf59e0b];
     for (let s = 0; s < 4; s++) {
@@ -426,8 +430,36 @@ export class CasinoRoom {
   }
 
   // ---------- era skins ----------
-  setEra(eraId) {
+  /** Show the era's image deck on the cards lying on the tables. */
+  applyDeck(url) {
+    if (!url || !this.tableCards?.length) return;
+    this._deckTex = this._deckTex || {};
+    const apply = (base) => {
+      if (this.disposed || this._deckUrl !== url) return;
+      for (const card of this.tableCards) {
+        const [col, row] = card.userData.cell;
+        const t = base.clone();
+        t.repeat.set(1 / 13, 1 / 5);
+        t.offset.set(col / 13, 1 - (row + 1) / 5);
+        t.needsUpdate = true;
+        card.material.map?.dispose();
+        card.material.map = t;
+        card.material.needsUpdate = true;
+      }
+    };
+    this._deckUrl = url;
+    if (this._deckTex[url]) return apply(this._deckTex[url]);
+    new THREE.TextureLoader().load(url, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      this._deckTex[url] = tex;
+      apply(tex);
+    }, undefined, () => {});
+  }
+
+  setEra(eraId, deckUrl) {
     const era = getEra(eraId);
+    this.applyDeck(deckUrl);
     this.era = era;
     const r = era.room;
     this.scene.background = new THREE.Color(r.background);
@@ -510,11 +542,9 @@ export class CasinoRoom {
         ring.rotation.x = Math.PI / 2;
         return add(ring);
       });
-      const dome = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), mat));
-      dome.position.set(0, 3.3, 2.6);
+
       this.eraAnim = (t) => {
         rings.forEach((r, i) => { r.rotation.z = t * (0.4 + i * 0.1); r.position.y = 3.8 + Math.sin(t * 1.5 + i) * 0.12; });
-        dome.rotation.y = t * 0.2; dome.rotation.x = t * 0.13;
       };
     } else if (kind === 'spores') {
       const n = 500;

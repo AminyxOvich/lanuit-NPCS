@@ -11,6 +11,17 @@ import { mountSlots } from './games/slots.js';
 import { mountRoulette } from './games/roulette.js';
 import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
+import { setCardDeck } from './games/cards.js';
+
+const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
+const deckReady = {}; // deck -> true once the image loaded (falls back to CSS cards otherwise)
+function preloadDeck(deck, done) {
+  if (deckReady[deck] !== undefined) return done(deckReady[deck]);
+  const img = new Image();
+  img.onload = () => { deckReady[deck] = true; done(true); };
+  img.onerror = () => { deckReady[deck] = false; done(false); };
+  img.src = deckUrl(deck);
+}
 
 export const GAMES = {
   slots: { name: 'Slots', icon: '🎰', mount: mountSlots },
@@ -83,6 +94,7 @@ export function createCasino(o) {
           <a class="fact-src" target="_blank" rel="noopener">Source: CasinoWow history</a>
           <button class="btn small" data-act="fact">Another fact</button>
           <div class="fact-note">Virtual museum tokens only. No real money, no purchases.</div>
+          <div class="fact-note credits">3D cards: <a href="https://sketchfab.com/3d-models/game-ready-playing-card-asset-pack-892c388e0e3e494c959205ebb12e8d2d" target="_blank" rel="noopener">Oxygen3D</a> · Poker table: <a href="https://sketchfab.com/3d-models/poker-table-a48473a5ae7c437496a7aa388f8c458b" target="_blank" rel="noopener">Pieter Ferreira</a> (CC-BY 4.0)</div>
         </aside>
       </div>
     </section>
@@ -116,7 +128,15 @@ export function createCasino(o) {
     $('.era-badge b').textContent = e.name;
     $('.panel .era-tag').textContent = `${e.years} skin`;
     $('.goal-text').innerHTML = `<b>${e.name}</b> · ${e.tagline}`;
-    room?.setEra(era);
+    room?.setEra(era, e.deck ? deckUrl(e.deck) : null);
+    setCardDeck(e.deck && deckReady[e.deck] ? deckUrl(e.deck) : null);
+    if (e.deck && deckReady[e.deck] === undefined) {
+      const forEra = era;
+      preloadDeck(e.deck, (ok) => {
+        if (!ok || destroyed || era !== forEra) return;
+        setCardDeck(deckUrl(e.deck)); // cards dealt from now on use the image deck
+      });
+    }
     sfx.setEra(era);
     economy.setEra(era);
     syncHud();
@@ -257,6 +277,7 @@ export function createCasino(o) {
 
   applyEra();
   sfx.unlock();
+  Object.values(ERAS).forEach((x) => x.id <= maxEra && x.deck && preloadDeck(x.deck, () => {}));
 
   return {
     open,

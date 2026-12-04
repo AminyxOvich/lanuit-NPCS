@@ -25,6 +25,12 @@ Every finished round calls `onCasinoResult` exactly once with the **net** result
 push or leaving mid-hand → `{ won: false, reward: 0, bet: 0 }`. While a round runs, its stake is held
 locally so it can't be bet twice; the store only changes through progression.js.
 
+## Assets in use (CC-BY 4.0, credited in docs/ASSET_CREDITS.md and in the casino panel)
+- Cards: Oxygen3D "Game Ready Playing Card Asset Pack", cut into 4 sprite sheets in `public/assets/casino/cards/`
+  (simple → 2006-2015, anime → 2016-2025, cyberpunk → 2026-2035, fantasy → 2036-2046). Used by blackjack,
+  video poker and the cards lying on the 3D tables. If a sheet fails to load, the CSS-drawn cards are used.
+- Poker table: Pieter Ferreira "Poker Table", `public/assets/models/casino_poker_table.glb`.
+
 ## Optional models
 Put any of these in `public/assets/models/` (loaded with the shared `assetLoader`) and they replace the
 code-drawn object: `casino_slot_machine.glb`, `casino_roulette_table.glb`, `casino_blackjack_table.glb`,
