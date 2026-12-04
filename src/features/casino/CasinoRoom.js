@@ -129,7 +129,7 @@ export class CasinoRoom {
     this.buildRoom();
     this.buildStations();
     // Chrono's hologram deals at the card tables, with NPC players seated around (tableCrew.js)
-    this.crews = { blackjack: addTableCrew(this, 'blackjack'), poker: addTableCrew(this, 'poker') };
+    this.crews = { blackjack: addTableCrew(this, 'blackjack'), poker: addTableCrew(this, 'poker', { looks: ['lou', 'ace', 'rosa'] }) }; // Hold'em regulars (games/holdemBots.js)
     this.loadModels();
     this.bindEvents();
     this.intro = { t: 0, from: this.camera.position.clone(), to: new THREE.Vector3(0, 5.2, 11) };
@@ -649,13 +649,14 @@ export class CasinoRoom {
     const crew = this.crews?.[station];
     if (!crew) return this.focus(station);
     const c = this.controls;
-    this.saved ??= { min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
+    this.saved ??= { fov: this.camera.fov, min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
     c.minDistance = 0.1; c.maxDistance = 5; c.minPolarAngle = 0.2; c.maxPolarAngle = Math.PI * 0.62; c.enableZoom = false;
     c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
     this.seatedAt = station;
     this.intro = null; // never fight the opening camera move
     this.flyTo = { t: 0, fromT: c.target.clone(), toT: crew.playerSeat.look.clone(), fromP: this.camera.position.clone(), toP: crew.playerSeat.eye.clone(), seat: true };
     crew.dealer.lookAt(crew.playerSeat.eye);
+    this.camera.fov = crew.playerSeat.fov || this.saved.fov; this.camera.updateProjectionMatrix();
     this.applyViewShift();
   }
 
@@ -674,7 +675,7 @@ export class CasinoRoom {
     this.seatedAt = null;
     this.applyViewShift();
     const c = this.controls, s = this.saved;
-    if (s) { c.minDistance = s.min; c.maxDistance = s.max; c.minPolarAngle = s.minP; c.maxPolarAngle = s.maxP; c.enableZoom = s.zoom; c.minAzimuthAngle = s.minA; c.maxAzimuthAngle = s.maxA; this.saved = null; }
+    if (s) { c.minDistance = s.min; c.maxDistance = s.max; c.minPolarAngle = s.minP; c.maxPolarAngle = s.maxP; c.enableZoom = s.zoom; c.minAzimuthAngle = s.minA; c.maxAzimuthAngle = s.maxA; this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); this.saved = null; }
     const target = this.stations[station].position.clone().add(new THREE.Vector3(0, 1.2, 0));
     this.flyTo = { t: 0, fromT: c.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: new THREE.Vector3(target.x * 0.6, 5.2, 9) };
   }
@@ -733,6 +734,7 @@ export class CasinoRoom {
 
   dispose() {
     this.disposed = true;
+    Object.values(this.crews || {}).forEach((c) => c.dispose?.());
     this.renderer.setAnimationLoop(null);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);

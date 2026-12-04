@@ -11,6 +11,7 @@ import { mountSlots } from './games/slots.js';
 import { mountRoulette } from './games/roulette.js';
 import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
+import { mountHoldem } from './games/holdem.js';
 import { setCardDeck } from './games/cards.js';
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
@@ -27,7 +28,8 @@ export const GAMES = {
   slots: { name: 'Slots', icon: '🎰', mount: mountSlots },
   roulette: { name: 'Roulette', icon: '🎡', mount: mountRoulette },
   blackjack: { name: 'Blackjack', icon: '🂡', mount: mountBlackjack },
-  poker: { name: 'Video Poker', icon: '🃏', mount: mountPoker },
+  poker: { name: "Texas Hold'em", icon: '♠️', mount: mountHoldem },  // the poker table: you vs 3 regulars, Chrono deals
+  videopoker: { name: 'Video Poker', icon: '🃏', mount: mountPoker, facts: 'poker' }, // the machine game (no seat)
 };
 
 const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh', howl: 'Moonlight Howl' };
@@ -206,7 +208,7 @@ export function createCasino(o) {
     if (type === 'outcome') {
       syncHud();
       roundCount++;
-      if (roundCount % 3 === 0 && active) showFact(active.id);
+      if (roundCount % 3 === 0 && active) showFact(GAMES[active.id].facts || active.id);
     }
     if (type === 'bankrupt') {
       setTimeout(() => !destroyed && modal(
@@ -230,10 +232,11 @@ export function createCasino(o) {
     const seated = (id === 'blackjack' || id === 'poker') && !!room?.crews;
     root.classList.toggle('seated', seated);
     const tableSfx = seated ? { ...sfx, card: () => { sfx.card(); room.dealerDeal(); } } : sfx;
-    const ctx = { economy, sfx: tableSfx, toast, celebrate, showFact, get era() { return era; } };
+    const table = seated ? room.crews[id].table || null : null; // 3D props + NPC reactions (optional)
+    const ctx = { economy, sfx: tableSfx, toast, celebrate, showFact, table, get era() { return era; } };
     active = { id, api: g.mount($('.game-mount'), ctx, opts) };
     if (seated) room.seat(id); else room?.focus(id);
-    showFact(id);
+    showFact(g.facts || id);
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
     emit('open', { game: id });
   }
