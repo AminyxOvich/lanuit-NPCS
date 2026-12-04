@@ -1,5 +1,5 @@
 // OWNER: Person 2 (world).
-// Background music: one real recording per place (public domain / CC0, see docs/ASSET_CREDITS.md),
+// Background music: one real recording per place (public domain / CC0 / CC BY, see docs/ASSET_CREDITS.md),
 // streamed from public/assets/audio/world/ only when that room is entered, looped, crossfaded.
 // Routed through WebAudio gain nodes so volume/mute also works on iOS.
 // Listens to ROOM_ENTERED; ducks while an overlay is open (the casino has its own sound).
@@ -9,7 +9,7 @@ const TRACKS = {
   hub: { file: 'hub-gymnopedie1-alciatore.mp3', title: 'Satie · Gymnopédie No. 1 (Robin Alciatore)' },
   '2006-2015': { file: 'era1-bach-air-usaf-strings.mp3', title: 'Bach · Air (U.S. Air Force Strings)' },
   '2016-2025': { file: 'era2-debussy-clair-de-lune.mp3', title: 'Debussy · Clair de lune (Laurens Goedhart)' },
-  '2026-2035': { file: 'era3-satie-gnossienne1-lapianista.mp3', title: 'Satie · Gnossienne No. 1 (La Pianista)' },
+  '2026-2035': { file: 'era3-infinite-perspective-macleod.mp3', title: 'Kevin MacLeod · Infinite Perspective (CC BY 4.0)' },
   '2036-2046': { file: 'era4-gymnopedie1-teknopazzo.mp3', title: 'Satie · Gymnopédie No. 1 (Teknopazzo)' },
 };
 const VOLUME = 0.5, DUCKED = 0.08, FADE = 2.5;
