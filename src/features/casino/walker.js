@@ -9,7 +9,9 @@ import * as THREE from 'three';
 export const EYE = 1.65;
 const WALK = 4.2, SPRINT = 7.5, TURN = 2.2, RADIUS = 0.35;
 
-export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
+export function createWalker(camera, dom, { bounds, colliders = () => [], external = null }) {
+  // external: the museum's own player controller walks and looks (casino as a museum wing);
+  // then this only does the scripted moves (face the table, walk through the doors).
   const keys = new Set();
   const isLocked = () => document.pointerLockElement === dom;
   let enabled = false, dragging = false, face = null, auto = null;
@@ -33,10 +35,12 @@ export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
     look(e.movementX, e.movementY, 0.004);
   };
   const onLockedMove = (e) => { if (enabled && isLocked()) look(e.movementX, e.movementY, 0.0022); };
-  document.addEventListener('mousemove', onLockedMove);
-  dom.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointerup', onUp);
-  dom.addEventListener('pointermove', onMove);
+  if (!external) document.addEventListener('mousemove', onLockedMove);
+  if (!external) {
+    dom.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
+    dom.addEventListener('pointermove', onMove);
+  }
 
   function blocked(x, z) {
     if (x < bounds.minX + RADIUS || x > bounds.maxX - RADIUS || z < bounds.minZ + RADIUS || z > bounds.maxZ - RADIUS) return true;
@@ -49,11 +53,12 @@ export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
     get locked() { return isLocked(); },
     setEnabled(v) {
       enabled = v; keys.clear(); dragging = false; face = null;
-      if (!v && isLocked()) document.exitPointerLock?.();
+      if (!v && isLocked() && !external) document.exitPointerLock?.();
       if (v) { camera.rotation.order = 'YXZ'; camera.rotation.z = 0; }
     },
     lock() {
       if (!enabled) return;
+      if (external) return external.lock?.();
       // unadjustedMovement: raw mouse deltas, no OS acceleration (smoother, fewer spikes) where supported
       try {
         const r = dom.requestPointerLock?.({ unadjustedMovement: true });
@@ -84,6 +89,7 @@ export function createWalker(camera, dom, { bounds, colliders = () => [] }) {
         if (auto.t >= 1) auto = null;
         return;
       }
+      if (external) return;
       const k = (...codes) => codes.some((c) => keys.has(c));
       if (k('ArrowLeft')) { camera.rotation.y += TURN * dt; face = null; }
       if (k('ArrowRight')) { camera.rotation.y -= TURN * dt; face = null; }

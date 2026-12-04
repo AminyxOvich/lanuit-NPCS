@@ -56,7 +56,7 @@ const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh
  */
 export function createCasino(o) {
   const container = o.container;
-  const maxEra = o.era || 1; // skins up to the player's current era can be previewed
+  let maxEra = o.era || 1; // skins up to the player's current era can be previewed
   let era = maxEra;
   let active = null;
   let roundCount = 0;
@@ -139,6 +139,8 @@ export function createCasino(o) {
   let room = null;
   try {
     room = new CasinoRoom($('.casino-3d'), {
+      host: o.host || null, // museum wing mode (see index.js mountCasinoWing)
+      onExit: () => { closeGame(); root.classList.add('wing-away'); o.onExit?.(); },
       onSelect: (station, opts) => open(station, opts),
       onHover: (station, theme) => {
         const hint = $('.hover-hint');
@@ -394,6 +396,7 @@ export function createCasino(o) {
   }
 
   function leave() {
+    if (o.host) return room?.exit(); // walk out to the museum
     if (o.onClose) o.onClose();
     else root.closest('.overlay')?.querySelector('.overlay-close')?.click();
   }
@@ -417,6 +420,7 @@ export function createCasino(o) {
   // At a 3D table every action has a key (shown in the key bar); on the floor 1-4 go to a table.
   const onKey = (e) => {
     if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (o.host && !room?.inside) return; // wing mode: only while you are in the casino
     if (e.target?.closest?.('input, textarea, select')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape') {
@@ -431,7 +435,7 @@ export function createCasino(o) {
     if (!active) {
       if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); return; }
       // walking, exactly like the museum rooms (physical keys: WASD on QWERTY = ZQSD on AZERTY)
-      if (WALK_CODES.has(e.code)) { stop(); room?.walkKey(e.code, true); return; }
+      if (WALK_CODES.has(e.code)) { if (o.host) return; stop(); room?.walkKey(e.code, true); return; } // wing: the museum walks
       if (e.code === 'KeyE' && prompt) { stop(); open(prompt.station, prompt.theme ? { theme: prompt.theme } : {}); return; }
       if (e.code === 'KeyF') { stop(); room?.recenter(); }
       return;
@@ -451,7 +455,7 @@ export function createCasino(o) {
   };
   window.addEventListener('keydown', onKey, true);
   const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
-  const onKeyUp = (e) => { if (WALK_CODES.has(e.code)) room?.walkKey(e.code, false); };
+  const onKeyUp = (e) => { if (!o.host && WALK_CODES.has(e.code)) room?.walkKey(e.code, false); };
   const onBlur = () => room?.walker?.clearKeys();
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
@@ -463,11 +467,23 @@ export function createCasino(o) {
   sfx.unlock();
   Object.values(ERAS).forEach((x) => x.id <= maxEra && x.deck && preloadDeck(x.deck, () => {}));
 
+  if (o.host) root.classList.add('wing', 'wing-away');
   return {
     open,
     close: closeGame,
     setEra,
     refresh: syncHud,
+    room,
+    /** Wing mode: walk in (the casino door in the rotunda). */
+    enter(eraIdx) {
+      if (!room || destroyed) return;
+      if (eraIdx) { maxEra = Math.max(maxEra, eraIdx); if (eraIdx !== era) { era = eraIdx; applyEra(); } }
+      root.classList.remove('wing-away');
+      syncHud();
+      room.enter();
+    },
+    update() { room?.update(); },
+    get inside() { return !!room?.inside; },
     destroy() {
       if (destroyed) return;
       closeGame(); // games refund any open stake through report()

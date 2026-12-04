@@ -105,53 +105,105 @@ export class CasinoRoom {
     this.eraObjects = [];
     this.disposed = false;
 
+    // Two ways to run: standalone (own renderer + bloom, inside the casino overlay) or as a WING of the
+    // museum (opts.host = { scene, camera, renderer, player, origin }): the room is built at `origin`
+    // in the museum's own scene, drawn by the museum's renderer, and you walk it with the museum's
+    // player controller, like every other room.
+    const host = opts.host || null;
+    this.host = host;
+    this.O = host?.origin ? host.origin.clone() : new THREE.Vector3();
     const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 2x + bloom was heavy next to the museum renderer
-    this.renderer.setSize(w, h);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.domElement.className = 'casino-canvas';
-    container.appendChild(this.renderer.domElement);
-
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 100);
-    this.camera.position.set(0, 9, 18);
+    if (host) {
+      this.renderer = host.renderer;
+      this.world = host.scene;
+      this.scene = new THREE.Group(); this.scene.name = 'casino-wing'; this.scene.position.copy(this.O);
+      this.world.add(this.scene);
+      this.camera = host.camera;
+      this.bloom = { strength: 0, threshold: 1 }; // the museum renders without bloom
+    } else {
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 2x + bloom was heavy next to the museum renderer
+      this.renderer.setSize(w, h);
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.domElement.className = 'casino-canvas';
+      container.appendChild(this.renderer.domElement);
+      this.scene = new THREE.Scene();
+      this.world = this.scene;
+      this.camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 100);
+    }
+    this.camera.position.set(this.O.x, 9, this.O.z + 18);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 1.2, -1);
+    this.controls.target.set(this.O.x, 1.2, this.O.z - 1);
     this.controls.enableDamping = true;
     this.controls.minDistance = 4;
     this.controls.maxDistance = 14;
     this.controls.maxPolarAngle = Math.PI * 0.47;
     this.controls.minPolarAngle = Math.PI * 0.18;
     this.controls.enablePan = false;
+    this.controls.enabled = false;
 
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 0.82);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    if (!host) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 0.82);
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+    }
 
     this.buildRoom();
     this.buildStations();
+    this.scene.updateMatrixWorld(true); // tableCrew and the games read world positions right away (wing offset)
     // Chrono's hologram deals at the card tables, with NPC players seated around (tableCrew.js)
     this.crews = { blackjack: addTableCrew(this, 'blackjack'), poker: addTableCrew(this, 'poker', { looks: ['lou', 'ace', 'rosa'] }) }; // Hold'em regulars (games/holdemBots.js)
     this.loadModels();
     this.bindEvents();
     // You walk in like any museum room: first person, through the casino's double doors.
     this.buildEntrance();
-    this.tableBar = createTableBar(this.scene); // the game's options as buttons on the table
+    this.tableBar = createTableBar(this.world); // the game's options as buttons on the table (world coords)
+    const O = this.O;
     this.walker = createWalker(this.camera, this.renderer.domElement, {
-      bounds: { minX: -ROOM.w / 2 + 0.3, maxX: ROOM.w / 2 - 0.3, minZ: -ROOM.d / 2 + 0.3, maxZ: ROOM.d / 2 - 0.3 },
+      bounds: { minX: O.x - ROOM.w / 2 + 0.3, maxX: O.x + ROOM.w / 2 - 0.3, minZ: O.z - ROOM.d / 2 + 0.3, maxZ: O.z + ROOM.d / 2 - 0.3 },
       colliders: () => this.colliders(),
+      external: host ? { lock: () => host.player.lock() } : null, // the museum's player does the walking
     });
-    this.enterWalk();
-    this.camera.position.set(0, EYE, ROOM.d / 2 - 0.3);
-    this.camera.rotation.set(0.06, 0, 0, 'YXZ'); // a look up at the doors and the sign
-    this.entrance = { t: 0 };
     this.loop = this.loop.bind(this);
+    if (host) { this.inside = false; this.scene.visible = false; return; } // enter() brings you in
+    this.inside = true;
+    this.enterWalk();
+    this.startEntrance();
     this.renderer.setAnimationLoop(this.loop);
+  }
+
+  /** Stand in the foyer facing the closed doors; they open and you walk in. */
+  startEntrance() {
+    this.camera.position.set(this.O.x, this.O.y + EYE, this.O.z + ROOM.d / 2 - 0.3);
+    this.camera.rotation.set(0.06, 0, 0, 'YXZ'); // a look up at the doors and the sign
+    if (this.door) { this.door.allow = false; this.door.forced = false; this.door.angle = 0; }
+    this.entrance = { t: 0 };
+    this._wasIn = false;
+  }
+
+  /** Wing mode: walk in from the museum (the casino door in the rotunda). */
+  enter() {
+    if (!this.host || this.inside) return;
+    this.inside = true;
+    this.scene.visible = true;
+    this.applyAtmosphere();
+    this.host.player.setColliders(this.liveColliders());
+    this.enterWalk();
+    this.startEntrance();
+  }
+  /** Wing mode: you walked back out through the foyer. */
+  exit() {
+    if (!this.host || !this.inside) return;
+    this.inside = false;
+    this.entrance = null;
+    this.scene.visible = false;
+    this.opts.onPrompt?.(null);
+    this.host.player.setEnabled(true);
+    this.opts.onExit?.();
   }
 
   // ---------- building ----------
@@ -236,30 +288,44 @@ export class CasinoRoom {
 
   /** Things you can't walk through: the foyer wall, and every table / machine footprint. */
   colliders() {
-    const { w } = ROOM, { z, gap } = this.foyer;
+    const { w, d } = ROOM, { z: fz, gap } = this.foyer, O = this.O, z = O.z + fz;
     if (!this._colliders || this._collidersAt !== this._modelsVersion) {
       const list = [
-        { minX: -w / 2, maxX: -gap, minZ: z - 0.15, maxZ: z + 0.15 },
-        { minX: gap, maxX: w / 2, minZ: z - 0.15, maxZ: z + 0.15 },
+        { minX: O.x - w / 2, maxX: O.x - gap, minZ: z - 0.15, maxZ: z + 0.15 },
+        { minX: O.x + gap, maxX: O.x + w / 2, minZ: z - 0.15, maxZ: z + 0.15 },
       ];
+      if (this.host) { // the museum player has no room bounds: the four walls
+        list.push({ minX: O.x - w / 2 - 1, maxX: O.x - w / 2 + 0.3, minZ: O.z - d / 2 - 1, maxZ: O.z + d / 2 + 1 });
+        list.push({ minX: O.x + w / 2 - 0.3, maxX: O.x + w / 2 + 1, minZ: O.z - d / 2 - 1, maxZ: O.z + d / 2 + 1 });
+        list.push({ minX: O.x - w / 2 - 1, maxX: O.x + w / 2 + 1, minZ: O.z - d / 2 - 1, maxZ: O.z - d / 2 + 0.3 });
+        list.push({ minX: O.x - w / 2 - 1, maxX: O.x + w / 2 + 1, minZ: O.z + d / 2 - 0.3, maxZ: O.z + d / 2 + 1 });
+      }
       const box = new THREE.Box3(), tmp = new THREE.Box3();
       for (const st of Object.values(this.stations || {})) {
         box.makeEmpty();
         st.updateMatrixWorld(true);
-        st.traverse((o) => { if (o.isMesh && o.visible && !o.userData.decor) { tmp.setFromObject(o); if (tmp.max.y > 0.3 && tmp.min.y < 1.5) box.union(tmp); } });
+        st.traverse((o) => { if (o.isMesh && o.visible && !o.userData.decor) { tmp.setFromObject(o); if (tmp.max.y > 0.3 + O.y && tmp.min.y < 1.5 + O.y) box.union(tmp); } });
         if (!box.isEmpty()) list.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, station: st.userData.station });
       }
       this._colliders = list;
       this._collidersAt = this._modelsVersion;
     }
     // the doors block you while they are closed
-    return this.door && this.door.angle < 0.6 ? [...this._colliders, { minX: -gap, maxX: gap, minZ: z - 0.1, maxZ: z + 0.1 }] : this._colliders;
+    return this.door && this.door.angle < 0.6 ? [...this._colliders, { minX: O.x - gap, maxX: O.x + gap, minZ: z - 0.1, maxZ: z + 0.1 }] : this._colliders;
+  }
+  /** One array, refreshed in place every frame, handed to the museum's player controller (wing mode). */
+  liveColliders() {
+    this._live ??= [];
+    const src = this.entrance ? [{ minX: -1e5, maxX: 1e5, minZ: -1e5, maxZ: 1e5 }] : this.colliders(); // frozen while the doors open
+    this._live.length = 0; this._live.push(...src);
+    return this._live;
   }
 
   /** Back to walking (on the floor, nobody seated). */
   enterWalk() {
     this.controls.enabled = false;
     this.walker?.setEnabled(true);
+    if (this.host && !this.walking) this.host.player.setEnabled(true);
     this.walking = true;
   }
   /** Leave walking for a seat or a game camera: the orbit camera takes over from where you look. */
@@ -267,6 +333,7 @@ export class CasinoRoom {
     if (!this.walking) return;
     this.walking = false;
     this.walker.setEnabled(false);
+    this.host?.player.setEnabled(false); // frees the mouse for the table (no pause screen: the host knows)
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     this.controls.target.copy(this.camera.position).addScaledVector(dir, 2);
     this.controls.enabled = true;
@@ -466,13 +533,20 @@ export class CasinoRoom {
     }, undefined, () => {});
   }
 
+  applyAtmosphere() {
+    if (!this.atmos || (this.host && !this.inside)) return;
+    const w = this.world;
+    if (w.background?.isColor) w.background.set(this.atmos.bg); else w.background = new THREE.Color(this.atmos.bg);
+    if (w.fog) { w.fog.color.set(this.atmos.fog); w.fog.near = 14; w.fog.far = 34; } else w.fog = new THREE.Fog(this.atmos.fog, 14, 34);
+  }
+
   setEra(eraId, deckUrl) {
     const era = getEra(eraId);
     this.applyDeck(deckUrl);
     this.era = era;
     const r = era.room;
-    this.scene.background = new THREE.Color(r.background);
-    this.scene.fog = new THREE.Fog(r.fog, 14, 34);
+    this.atmos = { bg: r.background, fog: r.fog };
+    this.applyAtmosphere();
     this.mats.floor.map?.dispose();
     this.mats.floor.map = floorTexture(era);
     this.mats.floor.needsUpdate = true;
@@ -586,6 +660,7 @@ export class CasinoRoom {
     const el = this.renderer.domElement;
     this._down = null;
     this._onMove = (e) => {
+      if (!this.inside) return;
       const r = el.getBoundingClientRect();
       if (this.walker?.locked) this.pointer.set(0, 0); // mouse locked: you aim with the crosshair
       else this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -594,6 +669,7 @@ export class CasinoRoom {
     };
     this._onDown = (e) => (this._down = { x: e.clientX, y: e.clientY });
     this._onUp = (e) => {
+      if (!this.inside) return;
       if (!this._down || Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) > 6) return;
       this._onMove(e);
       if (this.activeGame) {
@@ -714,7 +790,7 @@ export class CasinoRoom {
     const e = this.entrance;
     e.t += dt;
     if (e.t > 1.0 && !e.opened) { e.opened = true; this.door.allow = true; this.door.forced = true; this.opts.onDoor?.(); }
-    if (e.t > 1.7 && !e.walked) { e.walked = true; this.walker.walkTo(new THREE.Vector3(0, EYE, this.foyer.z - 1.0), 2.4); }
+    if (e.t > 1.7 && !e.walked) { e.walked = true; this.walker.walkTo(new THREE.Vector3(this.O.x, this.O.y + EYE, this.O.z + this.foyer.z - 0.75), 2.4); }
     if (e.walked && !this.walker.busy) this.entrance = null;
   }
 
@@ -747,7 +823,7 @@ export class CasinoRoom {
   }
 
   updatePrompt() {
-    if (!this.opts.onPrompt) return;
+    if (!this.opts.onPrompt || !this.inside) return;
     if (this.activeGame || this.seatedAt || !this.walking || this.entrance) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
     if (this.walker.locked) { this.pointer.set(0, 0); this.updateHover(); } // aim with the crosshair
     const p = this.promptTarget();
@@ -805,9 +881,10 @@ export class CasinoRoom {
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize();
     const spot = centre.clone().addScaledVector(dir, Math.min(half * 0.8 + 0.9, 3.2));
-    spot.x = Math.max(-ROOM.w / 2 + 0.8, Math.min(ROOM.w / 2 - 0.8, spot.x));
-    spot.z = Math.max(-ROOM.d / 2 + 0.8, Math.min(this.foyer.z - 0.7, spot.z));
-    spot.y = EYE;
+    const O = this.O;
+    spot.x = Math.max(O.x - ROOM.w / 2 + 0.8, Math.min(O.x + ROOM.w / 2 - 0.8, spot.x));
+    spot.z = Math.max(O.z - ROOM.d / 2 + 0.8, Math.min(O.z + this.foyer.z - 0.7, spot.z));
+    spot.y = O.y + EYE;
     const look = centre.clone().setY(1.0);
     this.flyTo = { t: 0, fromT: c.target.clone(), toT: look, fromP: this.camera.position.clone(), toP: spot, walkAfter: true };
   }
@@ -827,15 +904,20 @@ export class CasinoRoom {
 
   resize() {
     const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = w / h;
+    if (!this.host) this.camera.aspect = w / h;
     this.applyViewShift();
+    if (this.host) return; // the museum sizes its own renderer
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
   }
 
+  /** Wing mode: the museum calls this every frame (it renders the shared scene itself). */
+  update() { if (!this.disposed) this.loop(); }
+
   loop() {
     if (this.disposed) return;
     const raw = this.clock.getDelta();
+    if (this.host && !this.inside) return; // nothing to animate while you are in the museum
     const dt = Math.min(0.05, raw);
     // games keep real time on slow machines (up to 4 fps); timeScale is a test hook
     const gameDt = Math.min(0.25, raw) * (this.timeScale || 1);
@@ -851,6 +933,15 @@ export class CasinoRoom {
       this.walker.update(walkDt);
     }
     this.doors?.update(walkDt, this.camera.position);
+    if (this.host) {
+      this.liveColliders(); // the museum player reads this array
+      // walking back out through the doors returns you to the museum
+      const lz = this.camera.position.z - this.O.z;
+      if (this.walking && !this.entrance) {
+        if (lz < this.foyer.z - 0.6) this._wasIn = true;
+        else if (this._wasIn && lz > this.foyer.z + 0.9) this.exit();
+      }
+    }
     if ((this._promptT = (this._promptT || 0) + dt) > 0.08) { this._promptT = 0; this.updatePrompt(); }
     if (this.flyTo && this.flyTo.t < 1) {
       this.flyTo.t = Math.min(1, this.flyTo.t + walkDt / 0.9);
@@ -876,14 +967,24 @@ export class CasinoRoom {
       if (c.userData.life <= 0) { this.scene.remove(c); this.coins.splice(i, 1); }
     }
     if (!this.walking) this.controls.update();
-    this.composer.render();
+    this.composer?.render();
   }
 
   dispose() {
     this.disposed = true;
     Object.values(this.crews || {}).forEach((c) => c.dispose?.());
-    this.renderer.setAnimationLoop(null);
     this.walker?.dispose();
+    if (this.host) {
+      this.world.remove(this.scene); this.world.remove(this.tableBar.group);
+      const el = this.renderer.domElement;
+      el.removeEventListener('pointermove', this._onMove); el.removeEventListener('pointerleave', this._onLeave);
+      el.removeEventListener('pointerdown', this._onDown); el.removeEventListener('pointerup', this._onUp);
+      window.removeEventListener('resize', this._onResize);
+      this.controls.dispose();
+      this.scene.traverse((o) => { o.geometry?.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; ms.forEach((m) => { m.map?.dispose(); m.dispose(); }); });
+      return;
+    }
+    this.renderer.setAnimationLoop(null);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);
     el.removeEventListener('pointerleave', this._onLeave);

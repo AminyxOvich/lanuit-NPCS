@@ -35,7 +35,7 @@ export function createPoker3D(ctx) {
   const press = (a) => { if (usable(a)) btn(a).click(); };
 
   // ---------- floating labels: each regular's name, stack and what they just said ----------
-  const sprites = new THREE.Group(); sprites.name = 'poker-hud'; room.scene.add(sprites);
+  const sprites = new THREE.Group(); sprites.name = 'poker-hud'; room.world.add(sprites);
   const seats = [1, 2, 3].map((s) => {
     const person = crew.npcs?.[CREW[s]];
     const w = person ? person.seat.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
@@ -184,7 +184,7 @@ export function createPoker3D(ctx) {
       mo.disconnect();
       game.destroy(); // refunds or cashes out the stake, like leaving the 2D table
       host.remove();
-      room.scene.remove(sprites);
+      room.world.remove(sprites);
       sprites.traverse((o) => { o.material?.map?.dispose(); o.material?.dispose(); });
     },
   };
