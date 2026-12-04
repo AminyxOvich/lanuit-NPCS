@@ -5,7 +5,17 @@
     "replacesExhibit": "rosetta",
     "title": "A foldable glass phone (2038?)",
     "description": "This transparent, paper-thin phone has no place in 2014. It is an object from the future that slipped into the wrong gallery: a bug in the matrix.",
-    "hint": "One display case in this gallery shows something no one in 2014 could have built…"
+    "hint": "One display case in this gallery shows something no one in 2014 could have built…",
+    "glitchType": "anachronism"
+  },
+  {
+    "id": "higgs-typo",
+    "eraId": "2006-2015",
+    "replacesExhibit": "higgs",
+    "title": "Higgs boson… found on Mars (2024)?",
+    "description": "The plaque claims CERN moved to Mars in 2024. In reality, ATLAS and CMS discovered the Higgs boson at CERN in Geneva on 4 July 2012.",
+    "hint": "Check the particle physics stand carefully — the date and place look scrambled.",
+    "glitchType": "corrupted-plaque"
   },
   {
     "id": "early-headline",
@@ -13,7 +23,17 @@
     "replacesExhibit": "eht",
     "title": "A headline from tomorrow",
     "description": "This newspaper reports an event from 2031, years before it could have been printed. Someone (or something) rewrote the timeline.",
-    "hint": "Read the dates carefully. One of them hasn't happened yet."
+    "hint": "Read the dates carefully. One of them hasn't happened yet.",
+    "glitchType": "anachronism"
+  },
+  {
+    "id": "crispr-clone",
+    "eraId": "2016-2025",
+    "replacesExhibit": "crispr",
+    "title": "2023 · Instant Woolly Mammoth?",
+    "description": "The medical case shows a miniature mammoth instead of Casgevy. The real 2023 milestone was the first FDA-approved CRISPR/Cas9 treatment for sickle-cell disease.",
+    "hint": "Look near the health exhibit — something absurd replaced a real medical breakthrough.",
+    "glitchType": "altered-record"
   },
   {
     "id": "frozen-hologram",
@@ -21,7 +41,17 @@
     "replacesExhibit": "ocean-watch",
     "title": "A glitching hologram",
     "description": "The ocean map flickers and loops the same three seconds. The exhibit was copied from a future gallery and didn't render correctly.",
-    "hint": "Something here is stuck in a loop…"
+    "hint": "Something here is stuck in a loop…",
+    "glitchType": "render-loop"
+  },
+  {
+    "id": "verified-stamp-glitch",
+    "eraId": "2026-2035",
+    "replacesExhibit": "lunar-logistics",
+    "title": "A scenario stamped 'VERIFIED 1998'",
+    "description": "The 2030 lunar logistics blueprint has been falsely stamped as verified history from 1998. Future scenarios must never pretend to be confirmed facts.",
+    "hint": "One future scenario claims to be verified history from the 1990s…",
+    "glitchType": "false-verification"
   },
   {
     "id": "silent-vault",
@@ -29,6 +59,16 @@
     "replacesExhibit": "mars-archive",
     "title": "An empty plinth with a caption",
     "description": "The caption describes an object that isn't there. The archive lost one of its memories when you travelled back.",
-    "hint": "Look for a caption that describes nothing."
+    "hint": "Look for a caption that describes nothing.",
+    "glitchType": "missing-artifact"
+  },
+  {
+    "id": "unwritten-future",
+    "eraId": "2036-2046",
+    "replacesExhibit": "memory-vault",
+    "title": "A 'finalized' history book of 2046",
+    "description": "A glowing volume insists every event of 2046 is already locked in stone. Yet the open horizon is meant to be debated, not dictated.",
+    "hint": "One pedestal claims the future is already written and closed.",
+    "glitchType": "false-certainty"
   }
 ]

@@ -1,46 +1,187 @@
 // OWNER: Person 4 (MCP) + Person 5. The bridge between the browser game and the MCP server.
-//   POST /api/state  <- the game posts its snapshot (gameStore.js does this automatically)
-//   GET  /api/state  -> latest snapshot (?session=<id> for a specific one)
+//   POST /api/state     <- the game posts its snapshot (gameStore.js does this automatically)
+//   GET  /api/state     -> latest snapshot (?session=<id> for a specific one)
+//   POST /api/commands  <- MCP enqueues an action command for the active visitor
+//   GET  /api/commands  -> browser polls pending commands (?session=<id>&types=...)
+//   POST /mcp           -> online HTTP MCP JSON-RPC 2.0 transport
+//   GET  /mcp           -> MCP server discovery & tool metadata
 // In-memory only (no database, by design). Used by vite.config.js (dev) and server/index.mjs (prod).
+import { randomUUID } from 'node:crypto';
+import { createMcpServer, MCP_TOOLS, sanitizeText } from './mcp/core.mjs';
 
 const sessions = new Map(); // sessionId -> snapshot
+const commandQueues = new Map(); // sessionId -> Array<{ id, type, payload, createdAt }>
 let latest = null;
 const MAX_BODY = 32_000;
+const MAX_QUEUE = 20;
+const ALLOWED_COMMANDS = new Set(['mascot_say', 'highlight_exhibit', 'teleport_to_era']);
 
-function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+function send(res, status, body, extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
+  });
   res.end(JSON.stringify(body));
 }
+
+async function readJsonBody(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > MAX_BODY) {
+      const err = new Error('Too large');
+      err.status = 413;
+      throw err;
+    }
+  }
+  return JSON.parse(raw || '{}');
+}
+
+function getLatestOrSession(id) {
+  return id ? sessions.get(id) || null : (latest && sessions.get(latest)) || null;
+}
+
+function enqueueCommand(sessionId, { type, payload = {} }) {
+  const targetSession = sessionId || latest;
+  if (!targetSession || !sessions.has(targetSession)) {
+    return { queued: false, error: 'No active player session' };
+  }
+  if (!ALLOWED_COMMANDS.has(type)) {
+    throw new Error(`Unsupported command type "${type}"`);
+  }
+  const queue = commandQueues.get(targetSession) || [];
+  const cmd = {
+    id: randomUUID().slice(0, 8),
+    type,
+    payload: payload && typeof payload === 'object' ? payload : {},
+    createdAt: new Date().toISOString(),
+  };
+  queue.push(cmd);
+  while (queue.length > MAX_QUEUE) queue.shift();
+  commandQueues.set(targetSession, queue);
+  return { queued: true, id: cmd.id };
+}
+
+function popCommands(sessionId, typesFilter) {
+  const targetSession = sessionId || latest;
+  if (!targetSession) return [];
+  const queue = commandQueues.get(targetSession);
+  if (!queue?.length) return [];
+  if (!typesFilter?.size) {
+    commandQueues.set(targetSession, []);
+    return queue;
+  }
+  const matched = [];
+  const remaining = [];
+  for (const cmd of queue) {
+    if (typesFilter.has(cmd.type)) matched.push(cmd);
+    else remaining.push(cmd);
+  }
+  commandQueues.set(targetSession, remaining);
+  return matched;
+}
+
+const localMcp = createMcpServer({
+  getState: async () => getLatestOrSession(null),
+  enqueueCommand: async (sessionId, command) => enqueueCommand(sessionId, command),
+});
+
+const MCP_CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept',
+};
 
 /** Connect-style middleware. Returns true if it handled the request. */
 export async function handleStateRequest(req, res) {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname !== '/api/state') return false;
 
-  if (req.method === 'GET') {
-    const id = url.searchParams.get('session');
-    const snap = id ? sessions.get(id) : (latest && sessions.get(latest));
-    send(res, snap ? 200 : 404, snap || { error: 'No player connected yet. Open the game in a browser.' });
-    return true;
-  }
-  if (req.method === 'POST') {
-    let raw = '';
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > MAX_BODY) { send(res, 413, { error: 'Too large' }); return true; }
+  if (url.pathname === '/api/state') {
+    if (req.method === 'GET') {
+      const snap = getLatestOrSession(url.searchParams.get('session'));
+      send(res, snap ? 200 : 404, snap || { error: 'No player connected yet. Open the game in a browser.' });
+      return true;
     }
-    try {
-      const snap = JSON.parse(raw);
-      if (!snap || typeof snap.sessionId !== 'string') throw new Error('missing sessionId');
-      snap.updatedAt = new Date().toISOString();
-      sessions.set(snap.sessionId, snap);
-      latest = snap.sessionId;
-      send(res, 200, { saved: true });
-    } catch (err) { send(res, 400, { error: String(err.message || err) }); }
+    if (req.method === 'POST') {
+      try {
+        const snap = await readJsonBody(req);
+        if (!snap || typeof snap.sessionId !== 'string') throw new Error('missing sessionId');
+        const cleanId = sanitizeText(snap.sessionId, 32);
+        if (!cleanId) throw new Error('invalid sessionId');
+        snap.sessionId = cleanId;
+        snap.updatedAt = new Date().toISOString();
+        sessions.set(cleanId, snap);
+        latest = cleanId;
+        const pendingCount = commandQueues.get(cleanId)?.length || 0;
+        send(res, 200, { saved: true, pendingCommands: pendingCount });
+      } catch (err) {
+        send(res, err.status || 400, { error: String(err.message || err) });
+      }
+      return true;
+    }
+    send(res, 405, { error: 'Method not allowed' });
     return true;
   }
-  send(res, 405, { error: 'Method not allowed' });
-  return true;
+
+  if (url.pathname === '/api/commands') {
+    if (req.method === 'GET') {
+      const typesRaw = url.searchParams.get('types');
+      const types = typesRaw ? new Set(typesRaw.split(',').map((s) => s.trim()).filter(Boolean)) : null;
+      const commands = popCommands(url.searchParams.get('session'), types);
+      send(res, 200, { commands });
+      return true;
+    }
+    if (req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = enqueueCommand(body.sessionId, { type: body.type, payload: body.payload });
+        send(res, result.queued ? 200 : 404, result);
+      } catch (err) {
+        send(res, err.status || 400, { error: String(err.message || err) });
+      }
+      return true;
+    }
+    send(res, 405, { error: 'Method not allowed' });
+    return true;
+  }
+
+  if (url.pathname === '/mcp') {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, MCP_CORS);
+      res.end();
+      return true;
+    }
+    if (req.method === 'GET') {
+      send(res, 200, {
+        name: 'museum-2046',
+        version: '0.2.0',
+        transport: 'http-jsonrpc',
+        tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+      }, MCP_CORS);
+      return true;
+    }
+    if (req.method === 'POST') {
+      try {
+        const msg = await readJsonBody(req);
+        const rpcRes = await localMcp.handleJsonRpc(msg);
+        if (!rpcRes) {
+          res.writeHead(202, MCP_CORS);
+          res.end();
+          return true;
+        }
+        send(res, 200, rpcRes, MCP_CORS);
+      } catch (err) {
+        send(res, err.status || 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: String(err.message || err) } }, MCP_CORS);
+      }
+      return true;
+    }
+    send(res, 405, { error: 'Method not allowed' }, MCP_CORS);
+    return true;
+  }
+
+  return false;
 }
 
 /** Vite plugin: mounts the bridge on the dev server so `npm run dev` is all you need. */

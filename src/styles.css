@@ -90,3 +90,25 @@ a { color: var(--gold); }
 
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 @media (max-width: 640px) { .hud-loc { display: none; } }
+
+/* mascot-chrono (Person 4) */
+.mascot-face { display: grid; place-items: center; padding: 0; transition: transform .2s ease, border-color .2s ease, color .2s ease; }
+.mascot-face:hover { transform: translateY(-2px); }
+.mascot-svg { display: block; animation: mascot-float 3.4s ease-in-out infinite; }
+.mascot-eye { transform-origin: center; animation: mascot-blink 4.5s infinite; }
+.mascot[data-mood="alert"] .mascot-face { border-color: #00ffcc; color: #00ffcc; box-shadow: 0 0 18px #00ffcc44; }
+.mascot[data-mood="happy"] .mascot-mouth { d: path("M25 35 Q32 41 39 35"); }
+.mascot[data-mood="sad"] .mascot-mouth { d: path("M26 38 Q32 34 38 38"); }
+.mascot[data-mood="alert"] .mascot-mouth { d: path("M25 36 L29 34 L33 38 L38 35"); }
+.mascot-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px; font-size: 11px; letter-spacing: .1em; }
+.mascot-name { color: var(--gold); font-weight: 700; }
+.mascot[data-mood="alert"] .mascot-name { color: #00ffcc; }
+.mascot[data-mood="happy"] .mascot-name { color: var(--green); }
+.mascot-badge { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.mascot[data-mood="alert"] .mascot-badge { border-color: #00ffcc66; color: #00ffcc; }
+@keyframes mascot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .mascot-svg, .mascot-eye { animation: none; }
+  .mascot-face:hover { transform: none; }
+}
