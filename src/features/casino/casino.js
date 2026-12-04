@@ -11,6 +11,7 @@ import { mountSlots } from './games/slots.js';
 import { mountRoulette } from './games/roulette.js';
 import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
+import { mountHoldem } from './games/holdem.js';
 import { setCardDeck } from './games/cards.js';
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
@@ -27,7 +28,8 @@ export const GAMES = {
   slots: { name: 'Slots', icon: '🎰', mount: mountSlots },
   roulette: { name: 'Roulette', icon: '🎡', mount: mountRoulette },
   blackjack: { name: 'Blackjack', icon: '🂡', mount: mountBlackjack },
-  poker: { name: 'Video Poker', icon: '🃏', mount: mountPoker },
+  poker: { name: "Texas Hold'em", icon: '♠️', mount: mountHoldem },  // the poker table: you vs 3 regulars, Chrono deals
+  videopoker: { name: 'Video Poker', icon: '🃏', mount: mountPoker, facts: 'poker' }, // the machine game (no seat)
 };
 
 const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh', howl: 'Moonlight Howl' };
@@ -119,6 +121,7 @@ export function createCasino(o) {
         hint.classList.remove('hidden');
       },
     });
+    if (import.meta.env?.DEV) window.casinoRoom = room; // debugging handle (dev only)
   } catch (err) {
     console.warn('[casino] WebGL unavailable, running 2D only', err);
     root.classList.add('no-webgl');
@@ -215,7 +218,7 @@ export function createCasino(o) {
     if (type === 'outcome') {
       syncHud();
       roundCount++;
-      if (roundCount % 3 === 0 && active) showFact(active.id);
+      if (roundCount % 3 === 0 && active) showFact(GAMES[active.id].facts || active.id);
     }
     if (type === 'bankrupt') {
       setTimeout(() => {
@@ -246,10 +249,15 @@ export function createCasino(o) {
     $('.panel').classList.remove('hidden');
     $('.panel').dataset.game = id;
     root.classList.add('panel-open');
-    const ctx = { economy, sfx, toast, celebrate, showFact, get era() { return era; } };
+    // Card tables: you sit down facing Chrono, the hologram dealer, who deals each card (tableCrew.js).
+    const seated = (id === 'blackjack' || id === 'poker') && !!room?.crews;
+    root.classList.toggle('seated', seated);
+    const tableSfx = seated ? { ...sfx, card: () => { sfx.card(); room.dealerDeal(); } } : sfx;
+    const table = seated ? room.crews[id].table || null : null; // 3D props + NPC reactions (optional)
+    const ctx = { economy, sfx: tableSfx, toast, celebrate, showFact, table, get era() { return era; } };
     active = { id, api: g.mount($('.game-mount'), ctx, opts) };
-    room?.focus(id);
-    showFact(id);
+    if (seated) room.seat(id); else room?.focus(id);
+    showFact(g.facts || id);
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
     emit('open', { game: id });
   }
@@ -259,7 +267,8 @@ export function createCasino(o) {
     active.api?.destroy();
     active = null;
     $('.panel').classList.add('hidden');
-    root.classList.remove('panel-open');
+    root.classList.remove('panel-open', 'seated');
+    room?.stand();
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.remove('active'));
     syncHud();
   }
