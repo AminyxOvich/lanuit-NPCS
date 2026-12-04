@@ -8,6 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadModel } from '../../world/assetLoader.js';
+import { addTableCrew } from './tableCrew.js';
 
 // Optional real 3D models, loaded with the shared assetLoader from public/assets/models/.
 // Drop a .glb with one of these names there and it replaces the code-drawn object
@@ -127,6 +128,8 @@ export class CasinoRoom {
 
     this.buildRoom();
     this.buildStations();
+    // Chrono's hologram deals at the card tables, with NPC players seated around (tableCrew.js)
+    this.crews = { blackjack: addTableCrew(this, 'blackjack'), poker: addTableCrew(this, 'poker') };
     this.loadModels();
     this.bindEvents();
     this.intro = { t: 0, from: this.camera.position.clone(), to: new THREE.Vector3(0, 5.2, 11) };
@@ -322,7 +325,7 @@ export class CasinoRoom {
       : new THREE.TorusGeometry(1.25, 0.08, 12, 64);
     const rim = new THREE.Mesh(rimGeo, this.mats.wood);
     rim.rotation.x = Math.PI / 2;
-    if (kind === 'blackjack') rim.rotation.z = -Math.PI / 2;
+    if (kind === 'blackjack') rim.rotation.z = Math.PI; // follows the felt's arc (felt half-disc is on -z)
     else rim.scale.set(1.35, 0.75, 1);
     rim.position.y = 0.95;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 0.85, 16), this.mats.wood);
@@ -380,7 +383,8 @@ export class CasinoRoom {
     const swap = (target, model) => {
       // fit the model to the footprint of the code-drawn object it replaces.
       // Measure in the target's local space by briefly resetting its transform.
-      const procedural = target.children.filter((c) => !c.isSprite && !c.isLight);
+      // userData.keepOnSwap: things placed AT the station (e.g. the table crew), not part of it.
+      const procedural = target.children.filter((c) => !c.isSprite && !c.isLight && !c.userData.keepOnSwap);
       const saved = { p: target.position.clone(), r: target.rotation.clone(), parent: target.parent };
       const parentMatrix = target.parent?.matrixWorld.clone();
       target.position.set(0, 0, 0); target.rotation.set(0, 0, 0);
@@ -640,6 +644,44 @@ export class CasinoRoom {
     }
   }
 
+  /** Sit at a card table: first-person seat facing Chrono the dealer. */
+  seat(station) {
+    const crew = this.crews?.[station];
+    if (!crew) return this.focus(station);
+    const c = this.controls;
+    this.saved ??= { min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
+    c.minDistance = 0.1; c.maxDistance = 5; c.minPolarAngle = 0.2; c.maxPolarAngle = Math.PI * 0.62; c.enableZoom = false;
+    c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
+    this.seatedAt = station;
+    this.intro = null; // never fight the opening camera move
+    this.flyTo = { t: 0, fromT: c.target.clone(), toT: crew.playerSeat.look.clone(), fromP: this.camera.position.clone(), toP: crew.playerSeat.eye.clone(), seat: true };
+    crew.dealer.lookAt(crew.playerSeat.eye);
+    this.applyViewShift();
+  }
+
+  /** While seated the game panel covers the bottom of the screen: shift the picture up so the table stays visible. */
+  applyViewShift() {
+    const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
+    if (this.seatedAt) this.camera.setViewOffset(w, h, 0, h * 0.26, w, h);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Leave the seat and go back to the free floor view. */
+  stand() {
+    if (!this.seatedAt) return;
+    const station = this.seatedAt;
+    this.seatedAt = null;
+    this.applyViewShift();
+    const c = this.controls, s = this.saved;
+    if (s) { c.minDistance = s.min; c.maxDistance = s.max; c.minPolarAngle = s.minP; c.maxPolarAngle = s.maxP; c.enableZoom = s.zoom; c.minAzimuthAngle = s.minA; c.maxAzimuthAngle = s.maxA; this.saved = null; }
+    const target = this.stations[station].position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    this.flyTo = { t: 0, fromT: c.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: new THREE.Vector3(target.x * 0.6, 5.2, 9) };
+  }
+
+  /** The dealer's dealing gesture (called on every dealt card while seated). */
+  dealerDeal() { if (this.seatedAt) this.crews[this.seatedAt]?.dealer.gesture('deal'); }
+
   focus(station) {
     const s = this.stations[station];
     if (!s) return;
@@ -651,7 +693,7 @@ export class CasinoRoom {
   resize() {
     const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.applyViewShift();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
   }

@@ -1,0 +1,14 @@
+# OWNER: Person 5. One-click deploy on Render (https://render.com) as a Node web service.
+# A Node host is needed (not static hosting) so /api/state and /api/commands work for the MCP demo.
+services:
+  - type: web
+    name: museum-2046
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run check && npm run build
+    startCommand: node server/index.mjs
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "22"
