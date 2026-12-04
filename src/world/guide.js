@@ -14,10 +14,10 @@ import { isOverlayOpen } from '../ui/overlay.js';
 
 const GZ = -60; // gallery centre (same as museumScene.js); every era wing shares this footprint
 
-// Which room a position is in. Side rooms only exist in wings that have them (eras 1 and 2);
+// Which room a position is in. Side rooms only exist in wings that have them (eras 1 to 3);
 // elsewhere these areas are outside the walls, so the player is never there.
 function roomAt(x, z) {
-  if (x > 8.1 && z > GZ - 3.2 && z < GZ + 7.2) return 'right';
+  if (x > 8.1) return 'right'; // the room behind the right-hand door (era 3: its corridor and the Ocean Room)
   if (x < -8.1 && z > GZ + 3 && z < GZ + 13) return 'left1';
   if (x < -8.1 && z > GZ - 9 && z < GZ + 1) return 'left2';
   return 'hall';
@@ -29,6 +29,11 @@ export const DEFAULT_SPOTS = {
   right: [{ x: 9.8, z: GZ - 1.0 }],
   left1: [{ x: -12.6, z: GZ + 9.9 }],
   left2: [{ x: -12.2, z: GZ - 6.0 }],
+};
+
+/** Wings whose right-hand room is not where eras 1 and 2 have it, by gallery style kind. */
+export const SPOTS_BY_KIND = {
+  archive: { right: [{ x: 14.4, z: GZ + 5.4 }] }, // era 3: inside the Ocean Room, beside its door
 };
 
 export function createGuide(scene, groundAt) {

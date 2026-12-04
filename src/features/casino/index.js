@@ -24,6 +24,7 @@
 // Out of tokens: the casino offers a practice table with play chips. Practice rounds
 // never call onCasinoResult or onCasinoXP, so the real game state is never touched.
 import { RULES, ERA_IDS } from '../../core/config.js';
+import * as THREE from 'three';
 import { createCasino } from './casino.js';
 
 export function mountCasino({ root, getCoins, eraId, onCasinoResult, onClose, onCasinoXP }) {
@@ -41,4 +42,39 @@ export function mountCasino({ root, getCoins, eraId, onCasinoResult, onClose, on
     minBet: RULES.MIN_BET,
   });
   return { destroy: () => casino.destroy() };
+}
+
+/**
+ * The casino as a ROOM of the museum (not an overlay): built far east in the museum's own scene,
+ * drawn by the museum renderer, walked with the museum's player controller.
+ *   const wing = mountCasinoWing({ scene, camera, renderer, player, uiRoot, getCoins, onCasinoResult, onExit })
+ *   wing.enter(eraId)   // when the player walks through the casino doors in the rotunda
+ *   wing.update()       // every frame (cheap while you are elsewhere)
+ *   onExit()            // you walked back out through the casino doors: put the player in the rotunda
+ * player = { setEnabled(on), lock(), setColliders(list) }: setEnabled(false) while seated at a table
+ * (mouse free for the table); the host should not show its pause screen for that unlock.
+ */
+export function mountCasinoWing({ scene, camera, renderer, player, uiRoot, eraId, getCoins, onCasinoResult, onCasinoXP, onExit, origin }) {
+  const eraIdx = (id) => { const i = ERA_IDS.indexOf(id); return i >= 0 ? Math.min(4, i + 1) : 1; };
+  const host = { scene, camera, renderer, player, origin: origin || new THREE.Vector3(80, 0, 0) };
+  const box = document.createElement('div');
+  box.className = 'casino-wing-host';
+  (uiRoot || document.body).appendChild(box);
+  const casino = createCasino({
+    container: box,
+    era: eraIdx(eraId),
+    getCoins,
+    report: (r) => onCasinoResult?.(r),
+    reportXP: onCasinoXP ? (x) => onCasinoXP(x) : undefined,
+    minBet: RULES.MIN_BET,
+    host,
+    // while you are inside, the museum's own top bar and crosshair step aside for the casino's
+    onExit: () => { document.body.classList.remove('in-casino'); onExit?.(); },
+  });
+  return {
+    enter: (id) => { document.body.classList.add('in-casino'); casino.enter(id ? eraIdx(id) : undefined); },
+    update: () => casino.update(),
+    get inside() { return casino.inside; },
+    destroy: () => { document.body.classList.remove('in-casino'); casino.destroy(); box.remove(); },
+  };
 }

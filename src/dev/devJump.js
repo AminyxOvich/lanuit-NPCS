@@ -15,7 +15,9 @@ export const ROOMS = {
   left1: { x: -11, z: GZ + 8, yaw: Math.PI / 2 },
   left2: { x: -11, z: GZ - 4, yaw: Math.PI / 2 },
 };
-const ROOM_ALIASES = { r: 'right', telescope: 'right', l1: 'left1', darkstar: 'left1', l2: 'left2', cabinet: 'left2' };
+// eras whose rooms sit elsewhere (era 3: the right door is at the back and leads to the Ocean Room)
+const ERA_ROOMS = { '2026-2035': { right: { x: 14, z: GZ + 8, yaw: -Math.PI / 2 } } };
+const ROOM_ALIASES = { r: 'right', telescope: 'right', ocean: 'right', l1: 'left1', darkstar: 'left1', l2: 'left2', cabinet: 'left2' };
 const KEY_ROOMS = { KeyH: 'hall', KeyR: 'right', KeyL: 'left1', KeyK: 'left2' };
 
 const toEra = (v) => (ERA_IDS.includes(v) ? v : ERA_IDS[Number(v) - 1]);
@@ -29,7 +31,7 @@ export async function installDevJump({ enterEra, goHub, player, gameStore }) {
     try {
       const s = gameStore.getSnapshot();
       if (s.currentRoom !== 'gallery' || s.currentEra !== eraId) await enterEra(eraId);
-      const p = ROOMS[room] || ROOMS.hall;
+      const p = ERA_ROOMS[eraId]?.[room] || ROOMS[room] || ROOMS.hall;
       player.teleport(p.x, p.z, p.yaw);
       console.info(`[dev] ${eraId} / ${room}`);
     } finally { busy = false; }
