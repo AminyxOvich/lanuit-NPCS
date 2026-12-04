@@ -33,6 +33,7 @@ import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
 import { buildQuantumRoom } from './quantumRoom.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
+import { buildEra3Wing, exhibitModel3 } from './era3.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
 const GZ = -60; // gallery sits far from the hub; portals make it feel adjacent
@@ -515,13 +516,14 @@ function galleryStyle(era) {
       plaque: PARCHMENT, carpet: '#1b2c55', nosing: gold(),
     };
     case 3: return {
-      kind: 'lab', future: true, fog: [0xdff5ee, 16, 70], bg: 0xe8f6f1, light: 0xf2fffb,
-      floor: pbr('terrazzo', { rx: 4, ry: 7.5, roughness: 0.3 }),
-      walls: pbr('plaster', { rx: 5, ry: 2, color: tint(t.wall, 0.2), emissive: 0x4a5a56 }),
-      ceil: new THREE.MeshStandardMaterial({ color: 0xf4fbf8, roughness: 0.5 }),
-      stone: new THREE.MeshStandardMaterial({ color: 0xf2f5f4, metalness: 0.1, roughness: 0.25 }),
+      // the near-future labs: deep slate walls, polished dark floor, mint light (see era3.js)
+      kind: 'labs', future: true, fog: [0x0b1214, 14, 60], bg: 0x05090a, light: 0xeafff8, hemi: 0.7,
+      floor: pbr('terrazzo', { rx: 4, ry: 7.5, color: tint('#3a4a48', 0.85), roughness: 0.22, metalness: 0.1 }),
+      walls: pbr('plaster', { rx: 5, ry: 2, color: tint('#22303a', 0.92) }),
+      ceil: new THREE.MeshStandardMaterial({ color: 0x0f1517, roughness: 0.8 }),
+      stone: new THREE.MeshStandardMaterial({ color: 0xe9eeec, metalness: 0.1, roughness: 0.3 }),
       trim: glow(t.accent), low: glow(t.accent), lowH: 0.06, nosing: glow(t.accent),
-      plaque: { bg: '#f4fbf8', fg: '#13302a', accent: t.accent, year: '#1f8a6a', sub: '#4a6a62' },
+      plaque: { bg: '#0d1514', fg: '#e6f1ee', accent: t.accent, year: '#4fe0a8', sub: '#9db3ad' },
     };
     default: return {
       kind: 'station', future: true, fog: [0x0c0818, 12, 50], bg: 0x05030c, light: 0xe6d8ff,
@@ -546,7 +548,7 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const model = anomaly ? null : exhibitModel(exhibit.id);
+  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel3(exhibit.id);
   if (model) { model.position.y = 1.45; g.add(model); }
   else {
     const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
@@ -592,6 +594,7 @@ function telescope() {
 
 function buildGalleryShell(group, colliders, era, style, doors) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
+  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors });
   const Q_DOOR = GZ - 10; // era 2: doorway to the Quantum Room (east wall, free bay)
   const gaps = style.kind === 'observatory' ? { east: [Q_DOOR] } : {};
   let extra = null;
@@ -739,7 +742,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
       collide(colliders, pos.x + side * 0.3, pos.z, 1.0, 1.3);
     } else collide(colliders, pos.x, pos.z, 0.65);
     if (!slots) {
-      const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' });
+      const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' || style.kind === 'labs' });
       const e = easel(tex);
       const ep = slot?.easel || { x: -pos.x * 1.05, z: pos.z, rotY: pos.x < 0 ? -Math.PI / 2 : Math.PI / 2 };
       e.position.set(ep.x, 0, ep.z); e.rotation.y = ep.rotY;
