@@ -228,14 +228,14 @@
     },
     {
       "exhibitId": "memory-vault",
-      "question": "Why leave the memory vault exhibit unfinished?",
+      "question": "In this wing's story, what is the shared memory vault?",
       "answers": [
-        "The source was lost",
-        "A future idea should not be presented as a fact",
-        "The object is hidden in another museum"
+        "A real archive opened in 2046",
+        "This museum itself, an imagined archive kept by people and AI",
+        "A Mars base"
       ],
       "answerIndex": 1,
-      "explanation": "The far gallery uses open questions to separate debate and speculation from the historical record."
+      "explanation": "The vault is a scenario: the museum imagines itself as the archive of 2046. UNESCO's Memory of the World programme, which inspired it, is real."
     },
     {
       "exhibitId": "memory-vault",
@@ -269,6 +269,28 @@
       ],
       "answerIndex": 1,
       "explanation": "Every 2036–2046 exhibit is marked SCENARIO because none of it has happened yet."
+    },
+    {
+      "exhibitId": "star-grid",
+      "question": "What did the National Ignition Facility achieve on 5 December 2022?",
+      "answers": [
+        "A fusion power plant joined the grid",
+        "More fusion energy out of the fuel (3.15 MJ) than laser energy in (2.05 MJ)",
+        "ITER started deuterium-tritium operation"
+      ],
+      "answerIndex": 1,
+      "explanation": "NIF reached ignition for the first time. The facility still drew far more energy from the grid to fire its lasers; a fusion power plant is the scenario in this room."
+    },
+    {
+      "exhibitId": "memory-vault",
+      "question": "What has quantum teleportation really moved so far?",
+      "answers": [
+        "Small objects across a lab",
+        "The quantum states of particles such as photons",
+        "A person, in a 2046 trial"
+      ],
+      "answerIndex": 1,
+      "explanation": "In 2017 the quantum state of single photons was teleported to the Micius satellite, up to 1,400 km away. Matter has never been teleported; the twin gates are a scenario."
     }
   ]
 }

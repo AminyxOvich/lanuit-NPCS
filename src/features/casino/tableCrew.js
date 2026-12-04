@@ -329,9 +329,9 @@ function makeTableApi(room, station, L, npcSeats, playerSeat, people, crew) {
       });
     },
     /** Move your two cards (world point on the felt, e.g. under a closer camera) */
-    mineAt(world) {
+    mineAt(world, { onSurface = false } = {}) {
       const l = props.worldToLocal(world.clone());
-      mine.forEach((m, k) => { m.userData.home = new THREE.Vector3(l.x, y, l.z).addScaledVector(across, 0.07 * (k ? 1 : -1)); if (m.visible) m.position.copy(m.userData.home); });
+      mine.forEach((m, k) => { m.userData.home = new THREE.Vector3(l.x, onSurface ? l.y : y, l.z).addScaledVector(across, 0.07 * (k ? 1 : -1)); if (m.visible) m.position.copy(m.userData.home); });
     },
     /** World positions the 3D HUD hangs labels on (felt height is measured first). */
     anchors() { applyY(); return { felt: props.localToWorld(centre.clone()).y, pot: pot.getWorldPosition(new THREE.Vector3()) }; },
@@ -420,7 +420,7 @@ export function addTableCrew(room, kind, { npcs = 3, looks = null } = {}) {
     dealer,
     table,
     npcs: people, // [{ seat, who }]: blackjack3d.js deals these regulars in as bots
-    playerSeat: { eye: station.localToWorld(eyeLocal), look: station.localToWorld(lookLocal), fov: L.fov },
+    playerSeat: { eye: station.localToWorld(eyeLocal), look: station.localToWorld(lookLocal), fov: L.fov, seat: station.localToWorld(L.player.clone()), centre: station.localToWorld(L.look ? L.look.clone() : L.dealer.clone()) },
     dispose() { table?.dispose(); },
   };
 }

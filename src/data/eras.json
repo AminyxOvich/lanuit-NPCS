@@ -162,11 +162,23 @@
     "id": "2036-2046",
     "index": 4,
     "label": "2036–2046",
-    "title": "The open horizon",
-    "subtitle": "The archive keeps asking",
+    "title": "The Crossing",
+    "subtitle": "Where the open questions lead",
     "verified": false,
-    "summary": "The far gallery is deliberately unfinished. These are possibilities to debate, never facts from a future we cannot know yet.",
+    "summary": "The last wing answers, as scenarios, the four questions the near future left open: clean power, medicine made for one person, a life beyond Earth, and who keeps the record. Then the twin gates show how a visitor could cross from 2046 back to 2026. Everything here is imagined, not predicted.",
     "exhibits": [
+      {
+        "id": "star-grid",
+        "year": "2038 · SCENARIO",
+        "title": "A star on the grid",
+        "short": "Fusion power, if it arrives",
+        "symbol": "✺",
+        "color": "gold",
+        "description": "A fusion power plant feeds electricity to the grid. The scenario builds on real steps: the National Ignition Facility reached ignition in December 2022, and ITER plans deuterium-tritium operation from 2039. No one knows when commercial fusion will exist.",
+        "source": "https://www.iter.org/",
+        "category": "science",
+        "historical": false
+      },
       {
         "id": "moon-habitat",
         "year": "2040 · SCENARIO",
@@ -174,7 +186,7 @@
         "short": "Built to return, designed to last",
         "symbol": "⌂",
         "color": "coral",
-        "description": "A modular habitat supports rotating lunar crews and can be repaired from local materials. This is an open-ended scenario, not a promise about when a long-term base will exist.",
+        "description": "A modular habitat supports rotating lunar crews and can be repaired from local materials: the step from visiting the Moon to staying. Artemis II flew a crew around the Moon in April 2026; this base is an open-ended scenario, not a promise about when one will exist.",
         "source": "https://www.nasa.gov/humans-in-space/artemis/",
         "category": "space",
         "historical": false
@@ -192,13 +204,25 @@
         "historical": false
       },
       {
+        "id": "twin-clinic",
+        "year": "2044 · SCENARIO",
+        "title": "The twin clinic",
+        "short": "Your twin takes the test first",
+        "symbol": "⚕",
+        "color": "blue",
+        "description": "Before a person takes a new medicine, a digital twin of their body tries it thousands of times. The scenario extends real trends: the first CRISPR medicine was approved in 2023, and in 2025 the US FDA planned to rely more on computer models and organoids instead of some animal tests.",
+        "source": "https://www.fda.gov/news-events/press-announcements/fda-announces-plan-phase-out-animal-testing-requirement-monoclonal-antibodies-and-other-drugs",
+        "category": "health",
+        "historical": false
+      },
+      {
         "id": "memory-vault",
         "year": "2046 · SCENARIO",
         "title": "The shared memory vault",
         "short": "Who gets to write history?",
         "symbol": "▧",
         "color": "lilac",
-        "description": "A community-governed archive preserves the context behind public records as carefully as the records themselves. The idea is a prompt about future stewardship, not a description of existing infrastructure.",
+        "description": "A community-governed archive, kept by people and AI together, preserves the context behind public records as carefully as the records themselves. In this museum's story, the archive is the museum. The idea is a prompt about future stewardship, not a description of existing infrastructure.",
         "source": "https://www.unesco.org/en/memory-world",
         "category": "technology",
         "historical": false

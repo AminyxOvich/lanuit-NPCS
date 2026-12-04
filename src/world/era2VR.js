@@ -137,7 +137,7 @@ export function createVR({ cam, prop, spots, roomOf }) {
   const api = { takeOff: () => takeOff() };
   function putOn() { if (worn) return; worn = true; live = api; flash = 1; target = null; spoken = null; since = null; wornAt = null; prop.visible = false; say(intro.text); }
   function takeOff() { if (!worn) return; worn = false; if (live === api) live = null; prop.visible = true; hush(); }
-  prop.traverse((o) => { o.userData.interact = { type: 'world', label: 'Wear the VR headset', use: putOn }; });
+  prop.traverse((o) => { o.userData.interact = { type: 'world', label: 'Wear the VR headset', action: putOn }; });
 
   function pick() {
     const camera = cam.camera; if (!camera) return null;

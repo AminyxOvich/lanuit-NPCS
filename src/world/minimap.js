@@ -54,14 +54,18 @@ export function createVeil() {
  * plan(): returns { title, bounds:[x0,z0,x1,z1], shapes:[{kind,x,z,w,d,r,color,label}] } for the current room.
  * getPose(): returns { x, z, dirX, dirZ } or null.
  */
-export function createMinimap({ plan, getPose, ambience }) {
+export function createMinimap({ plan, getPose, ambience, narrator }) {
   injectCss();
   const el = document.createElement('div');
   el.className = 'm46-map';
-  el.innerHTML = '<div class="m46-row"><span class="m46-title"></span><button type="button" title="Music on/off">♪</button></div><canvas width="340" height="340"></canvas>';
+  el.innerHTML = '<div class="m46-row"><span class="m46-title"></span><span><button type="button" class="m46-voice" title="Guide voice on/off">🎙</button> <button type="button" class="m46-next" title="Try another guide voice">»</button> <button type="button" class="m46-music" title="Music on/off">♪</button></span></div><canvas width="340" height="340"></canvas>';
   document.body.appendChild(el);
   const canvas = el.querySelector('canvas'), g = canvas.getContext('2d');
-  const btn = el.querySelector('button'), titleEl = el.querySelector('.m46-title');
+  const btn = el.querySelector('.m46-music'), vbtn = el.querySelector('.m46-voice'), titleEl = el.querySelector('.m46-title');
+  const syncVoice = () => { vbtn.textContent = narrator?.enabled === false ? '🎙 off' : '🎙 on'; };
+  syncVoice();
+  vbtn.addEventListener('click', (e) => { e.stopPropagation(); narrator?.toggle(); syncVoice(); });
+  el.querySelector('.m46-next').addEventListener('click', (e) => { e.stopPropagation(); const n = narrator?.nextVoice(); syncVoice(); if (n) vbtn.title = `Guide voice: ${n}`; });
   const syncBtn = () => { btn.textContent = ambience?.muted ? '♪ off' : '♪ on'; };
   syncBtn();
   btn.addEventListener('click', (e) => { e.stopPropagation(); ambience?.toggleMute(); syncBtn(); });
