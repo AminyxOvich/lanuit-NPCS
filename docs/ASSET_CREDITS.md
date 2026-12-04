@@ -22,6 +22,11 @@ Add a row for **every** external model, texture, sound, font or code snippet **w
 | Herringbone Parquet (texture 1k: diff/nor_gl/rough) | world: era 1 floor | Poly Haven | https://polyhaven.com/a/herringbone_parquet | CC0 |
 | Terrazzo Tiles (texture 1k: diff/nor_gl/rough) | world: SCENARIO era floors | Poly Haven | https://polyhaven.com/a/terrazzo_tiles | CC0 |
 | Concrete Wall 008 (texture 1k: diff/nor_gl/rough) | world: SCENARIO era walls | Poly Haven | https://polyhaven.com/a/concrete_wall_008 | CC0 |
+| Music: Satie, Gymnopédie No. 1, performed by Robin Alciatore (Musopen), MP3 transcode (`public/assets/audio/world/hub-gymnopedie1-alciatore.mp3`) | world: rotunda music | Robin Alciatore / Musopen | https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg | Public domain |
+| Music: Bach, Air, performed by the U.S. Air Force Band, Air Force Strings (`era1-bach-air-usaf-strings.mp3`) | world: era 1 music | United States Air Force Band | https://commons.wikimedia.org/wiki/File:Air_-_Air_Force_Strings_-_United_States_Air_Force_Band.mp3 | Public domain (US government work) |
+| Music: Debussy, Clair de lune (Suite bergamasque), performed by Laurens Goedhart (2011), MP3 transcode (`era2-debussy-clair-de-lune.mp3`) | world: era 2 music | Laurens Goedhart | https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg | Public domain (as tagged on Commons) |
+| Music: Satie, Gnossienne No. 1, performed by La Pianista, MP3 transcode (`era3-satie-gnossienne1-lapianista.mp3`) | world: era 3 music | La Pianista | https://commons.wikimedia.org/wiki/File:Satie_-_Gnossienne_1.ogg | Public domain |
+| Music: Satie, Gymnopédie No. 1, performed by Teknopazzo, MP3 transcode (`era4-gymnopedie1-teknopazzo.mp3`) | world: era 4 music | Teknopazzo | https://commons.wikimedia.org/wiki/File:Gymnopedie_No._1..ogg | CC0 |
 
 Current 3D props are procedural (generated in code). Exhibit facts link to their source institutions in `src/data/eras.json`.
 

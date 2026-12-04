@@ -1,11 +1,14 @@
 // OWNER: Person 2 (world) — Person 5 wires it in main.js.
 // Builds the museum:
-//   Hub     — grand rotunda under a ribbed glass dome, ring balcony with banners, light shafts,
-//             4 era portals behind real doors, casino + Info-ou-Intox doors, lamps, ropes, carpets.
-//   Gallery — one reusable hall, re-themed per era from eras.json:
-//             1 natural-history hall · 2 night-sky observatory · 3 bright lab (SCENARIO) · 4 star station (SCENARIO)
-// Extras (own files): doors.js (doors that open), ambience.js (calm generated music per room),
-// minimap.js (map + room-change veil), fx.js (lamps, ropes, carpets…), decor.js (CC0 textures/props).
+//   Hub     — grand rotunda under a ribbed glass dome, ring balcony with banners, light shafts.
+//             Each era door sits on a raised landing with steps, has its own themed doors and
+//             dressing, and once open shows the era hall LIVE through the doorway: walk through it.
+//             Casino (luxury canopy entrance) and Info-ou-Intox (newsroom entrance) on the sides.
+//   Gallery — one reusable hall, re-themed per era: 1 natural-history hall · 2 night-sky observatory ·
+//             3 bright lab (SCENARIO) · 4 star station (SCENARIO). Its exit door shows the rotunda live.
+// Own modules: portals.js (see-through portals), doors.js (themed doors), facades.js (entrances,
+// particles), furnish.js (room props), fx.js (lamps, ropes…), decor.js (CC0 textures/props),
+// ambience.js (real music per room), minimap.js (map + veil).
 // When Blender GLBs land in public/assets/models/ (museum-hub.glb, era-gallery.glb) they replace
 // the procedural shells — interactables keep working because they're added on top.
 import * as THREE from 'three';
@@ -20,11 +23,24 @@ import {
 import { doubleDoor, createDoorController } from './doors.js';
 import { createAmbience } from './ambience.js';
 import { createMinimap, createVeil } from './minimap.js';
+import { portalSurface, createPortalRenderer } from './portals.js';
+import { casinoFacade, pressFacade, eraDoorDressing, doorParticles } from './facades.js';
+import { palm, bookshelf, framedArt, drawOldMap, drawStarChart, globeOnStand, orrery, holoScreen, serverRack, drone, crystal, console3d, crate, artefactCase, drape } from './furnish.js';
+import { triggerInteract } from './interactions.js';
+import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
+import { buildEra1Wing, exhibitModel } from './era1.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
-const GZ = -60; // gallery sits far from the hub; we teleport between them
-export const GALLERY = { spawn: { x: 0, z: GZ + 12, yaw: 0 } };
+const GZ = -60; // gallery sits far from the hub; portals make it feel adjacent
+export const GALLERY = { spawn: { x: 0, z: GZ + 13.4, yaw: 0 } };
+const HUB_SPAWN0 = { ...HUB.spawn }, GALLERY_SPAWN0 = { ...GALLERY.spawn };
+
+const DAIS = 0.45;           // landing height in front of every era door (hub and gallery match)
+const Z_H = -11.3;           // hub portal plane
+const Z_G = GZ + 14.3;       // gallery entrance portal plane
+const KINDS = ['hall', 'observatory', 'lab', 'station'];
+const DOOR_THEMES = ['carved', 'observatory', 'lab', 'station'];
 
 const PALETTE = { coral: 0xff7a5c, blue: 0x5ab0ff, lilac: 0xb48cff, gold: 0xe0a458, green: 0x4fe0a8 };
 const PARCHMENT = { bg: '#f3ead8', fg: '#2a2118', accent: '#a8823a', year: '#8a5a12', sub: '#6b5a45' };
@@ -43,26 +59,18 @@ function labelTexture(lines, { width = 512, height = 256, bg = '#111319', fg = '
     });
   });
 }
-
 function sign(lines, w, h, opts) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: labelTexture(lines, opts), toneMapped: false }));
 }
-
 function box(w, h, d, color, opts = {}) {
   return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts }));
 }
 function boxMat(w, h, d, mat) { return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); }
-
-/** Adds a wall mesh + its collider. */
 function wall(group, colliders, cx, cz, w, d, h, mat) {
-  const m = boxMat(w, h, d, mat);
-  m.position.set(cx, h / 2, cz);
-  group.add(m);
+  const m = boxMat(w, h, d, mat); m.position.set(cx, h / 2, cz); group.add(m);
   colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
   return m;
 }
-
-/** Box room: floor, 4 walls (+colliders) and optionally a flat ceiling. */
 function room(group, colliders, { x0, x1, z0, z1, h, walls, floor, ceil }) {
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 0.4;
   const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floor);
@@ -73,7 +81,6 @@ function room(group, colliders, { x0, x1, z0, z1, h, walls, floor, ceil }) {
   wall(group, colliders, x0, cz, t, d, h, walls);
   wall(group, colliders, x1, cz, t, d, h, walls);
 }
-
 function placeProp(group, name, x, y, z, { rotY = 0, scale = 1 } = {}) {
   const p = prop(name);
   if (!p) return null;
@@ -81,11 +88,10 @@ function placeProp(group, name, x, y, z, { rotY = 0, scale = 1 } = {}) {
   noRaycast(p); group.add(p);
   return p;
 }
-
 function add(group, obj, x, y, z, rotY = 0) { obj.position.set(x, y, z); obj.rotation.y = rotY; group.add(obj); return obj; }
 function collide(colliders, x, z, hx, hz = hx) { colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz }); }
+const faceIn = (x) => (x < 0 ? Math.PI / 2 : -Math.PI / 2); // wall prop on the x<0 / x>0 wall, facing the aisle
 
-/** Procedural bench. Long axis along x before rotation. */
 function bench(group, colliders, x, z, rotY, mats) {
   const b = new THREE.Group();
   const seat = boxMat(1.5, 0.12, 0.55, mats.seat); seat.position.y = 0.46; b.add(seat);
@@ -95,17 +101,33 @@ function bench(group, colliders, x, z, rotY, mats) {
   const along = Math.abs(Math.sin(rotY)) > 0.5;
   collide(colliders, x, z, along ? 0.32 : 0.8, along ? 0.8 : 0.32);
 }
-
-/** Marble pedestal with a bust or vase on top. */
 function pedestalWith(group, colliders, mats, x, z, what) {
   const ped = new THREE.Group();
   for (const [w, h, y, mat] of [[0.8, 0.12, 0.06, mats.trim], [0.6, 1.0, 0.62, mats.stone], [0.78, 0.1, 1.17, mats.trim]]) {
     const part = boxMat(w, h, w, mat); part.position.y = y; ped.add(part);
   }
   add(group, noRaycast(ped), x, 0, z);
-  const rotY = Math.atan2(-x, -z);
-  placeProp(group, what === 'bust' ? 'marble_bust_01' : 'antique_ceramic_vase_01', x, 1.22, z, { rotY, scale: what === 'bust' ? 1.6 : 1.5 });
+  placeProp(group, what === 'bust' ? 'marble_bust_01' : 'antique_ceramic_vase_01', x, 1.22, z, { rotY: Math.atan2(-x, -z), scale: what === 'bust' ? 1.6 : 1.5 });
   collide(colliders, x, z, 0.45);
+}
+/** Steps rising towards -dir (3 risers of DAIS/3) then a landing up to `to`. Along z; dir=+1 means rising towards -z. */
+function steps(group, { x0, x1, zFront, to, rising, mat, nosing }) {
+  const w = x1 - x0, cx = (x0 + x1) / 2;
+  for (let k = 1; k <= 3; k++) {
+    const zs = zFront + rising * 0.4 * (k - 1), h = (DAIS / 3) * k, depth = Math.abs(to - zs);
+    const zc = (zs + to) / 2;
+    add(group, noRaycast(boxMat(w, h, depth, mat)), cx, h / 2, zc);
+    if (nosing) add(group, noRaycast(boxMat(w, 0.03, 0.05, nosing)), cx, h, zs + rising * 0.02);
+  }
+}
+let galleryGround = null; // extra floor heights from the current gallery layout (era-1 raised rooms)
+/** Ground height for the steps/landings (used by the player controller). */
+function groundAt(x, z) {
+  const stepH = (d) => (d < 0 ? 0 : Math.min(DAIS, (Math.floor(d / 0.4) + 1) * (DAIS / 3)));
+  if (z > -30) return Math.abs(x) < 9.3 && z < -8.6 ? stepH(-8.6 - z) : 0;
+  const g = galleryGround?.(x, z);
+  if (g != null) return g;
+  return Math.abs(x) < 7.8 && z > GZ + 11.7 ? stepH(z - (GZ + 11.7)) : 0;
 }
 
 /** Disposes a subtree, skipping shared assets (GLB props, lamp kits, glow sprites). */
@@ -117,7 +139,6 @@ function disposeTree(o) {
   o.children.forEach(disposeTree);
 }
 
-/** Vertical light shaft (fake volumetric light). */
 let shaftTex = null;
 function lightShaft(rTop, rBottom, h, color = 0xffe6b8, opacity = 0.16) {
   shaftTex ??= canvasTexture(4, 256, (g, W, H) => {
@@ -128,14 +149,12 @@ function lightShaft(rTop, rBottom, h, color = 0xffe6b8, opacity = 0.16) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, 32, 1, true),
     new THREE.MeshBasicMaterial({ map: shaftTex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   m.raycast = () => {};
-  m.userData.sharedAsset = false;
   return m;
 }
 
 // ---------- hub ----------
 const HUB_BOX = { x0: -12, x1: 12, z0: -12, z1: 12, h: 9 };
-const ROT_R = 8;      // column ring radius
-const DRUM_R = 8.6;   // opening in the ceiling / drum radius
+const ROT_R = 8, DRUM_R = 8.6;
 const PORTAL_X = (i) => -7.5 + i * 5;
 
 function hubMaterials() {
@@ -285,14 +304,12 @@ function buildHubShell(group, colliders, accents) {
   room(group, colliders, { ...HUB_BOX, walls: mats.walls, floor: mats.floor });
   roomTrim(group, HUB_BOX, { lowMat: mats.trim, topMat: mats.trim, lowH: 1.1 });
 
-  // Ceiling with a round opening into the drum + dome
   const shape = new THREE.Shape();
   shape.moveTo(-12, -12); shape.lineTo(12, -12); shape.lineTo(12, 12); shape.lineTo(-12, 12); shape.lineTo(-12, -12);
   const hole = new THREE.Path(); hole.absarc(0, 0, DRUM_R, 0, Math.PI * 2, true); shape.holes.push(hole);
   const ceil = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), mats.ceil);
   ceil.rotation.x = Math.PI / 2; ceil.position.y = HUB_BOX.h; group.add(ceil);
 
-  // Rotunda: 12 fluted columns carrying a ring entablature
   for (let i = 0; i < 12; i++) {
     const a = ((i + 0.5) / 12) * Math.PI * 2, x = Math.cos(a) * ROT_R, z = Math.sin(a) * ROT_R;
     add(group, noRaycast(column(HUB_BOX.h, mats.stone, 0.42, mats.trim)), x, 0, z);
@@ -301,7 +318,6 @@ function buildHubShell(group, colliders, accents) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, 0.7, 72, 1, true), pbr('marble', { rx: 12, ry: 0.4, color: 0xbfb3a0, side: THREE.DoubleSide }));
   band.position.y = HUB_BOX.h - 0.35; group.add(band);
 
-  // Drum with ring balcony and banners
   const drumH = 3.6, drumY = HUB_BOX.h;
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, drumH, 72, 1, true), pbr('plaster', { rx: 10, ry: 1.2, color: 0xeadfca, side: THREE.BackSide }));
   drum.position.y = drumY + drumH / 2; group.add(drum);
@@ -333,30 +349,41 @@ function buildHubShell(group, colliders, accents) {
     const s = lightShaft(1.2, 2.4, 15, 0xffe2b0, 0.13); s.position.set(x, 7.5, z); s.rotation.z = tilt; s.rotation.x = tilt * 0.6; group.add(s);
   }
 
-  // Floor: compass inlay and gold ring under the dome, carpets
+  // Floor
   add(group, compassInlay(7, { ink: '#6a5638', fill: '#efe4cf' }), 0, 0, 0);
   const inlay = new THREE.Mesh(new THREE.RingGeometry(ROT_R - 1.3, ROT_R - 1.05, 96), gold());
   inlay.rotation.x = -Math.PI / 2; inlay.position.y = 0.006; inlay.raycast = () => {}; group.add(inlay);
   for (const [x, z] of [[-9.5, -5], [9.5, -5], [-9.5, 5.5], [9.5, 5.5]]) add(group, compassInlay(2.2), x, 0, z);
   add(group, carpet(2.2, 7), 0, 0, 8.2);
-  add(group, carpet(2.2, 5.2), 0, 0, -8.8);
-  add(group, carpet(20.5, 1.8), 0, 0, -10.6);
-  const cr = carpet(1.6, 4.6, { color: '#5a0f3a' }); cr.rotation.z = Math.PI / 2; add(group, cr, 9.4, 0, 0);
-  const cl = carpet(1.6, 4.6, { color: '#0f3a33' }); cl.rotation.z = Math.PI / 2; add(group, cl, -9.4, 0, 0);
+  add(group, carpet(2.2, 2.6), 0, 0, -7.3);
 
-  // Arches around the era portals and the side doors
-  CONTENT.eras.forEach((_, i) => add(group, noRaycast(archway(2.6, 4, 0.5, mats.stone, mats.trim)), PORTAL_X(i), 0, -11.55));
-  add(group, noRaycast(archway(3.0, 3.1, 0.4, mats.stone, mats.trim)), 11.6, 0, 0, -Math.PI / 2);
-  add(group, noRaycast(archway(3.0, 3.1, 0.4, mats.stone, mats.trim)), -11.6, 0, 0, Math.PI / 2);
+  // Era landing with steps along the north wall + carpet runners up to every door
+  steps(group, { x0: -9.3, x1: 9.3, zFront: -8.6, to: -11.8, rising: -1, mat: mats.trim, nosing: gold() });
+  const tread = new THREE.MeshStandardMaterial({ color: 0x7a1424, roughness: 0.95 });
+  CONTENT.eras.forEach((_, i) => {
+    const x = PORTAL_X(i);
+    for (let k = 1; k <= 3; k++) {
+      const t = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.36), tread); t.rotation.x = -Math.PI / 2;
+      add(group, t, x, (DAIS / 3) * k + 0.012, -8.8 - 0.4 * (k - 1)); t.raycast = () => {};
+    }
+    add(group, carpet(2.0, 1.75), x, DAIS, -10.3);
+    add(group, noRaycast(archway(2.6, 4, 0.5, mats.stone, mats.trim)), x, DAIS - 0.05, -11.55);
+  });
 
-  // Overhead balconies on the east, west and south walls (decoration, not walkable)
+  // Overhead balconies on the east, west and south walls + hanging drapes
   const balc = { y: 6.0, depth: 1.4, slabMat: mats.trim, railMat: balMat };
   group.add(balcony({ ...balc, x0: 10.4, z0: -11.8, x1: 10.4, z1: 11.8, outward: [1, 0] }));
   group.add(balcony({ ...balc, x0: -10.4, z0: -11.8, x1: -10.4, z1: 11.8, outward: [-1, 0] }));
   group.add(balcony({ ...balc, x0: -10.4, z0: 10.4, x1: 10.4, z1: 10.4, outward: [0, 1] }));
+  const drapeCols = ['#8c1c2c', '#1f3a6b', ...accents];
+  let di = 0;
+  for (const z of [-9.8, -6, 6, 9.8]) {
+    add(group, drape(1.0, 2.0, drapeCols[di++ % drapeCols.length]), 10.36, 5.75, z, -Math.PI / 2);
+    add(group, drape(1.0, 2.0, drapeCols[di++ % drapeCols.length]), -10.36, 5.75, z, Math.PI / 2);
+  }
+  for (const x of [-8.5, -5, 5, 8.5]) add(group, drape(1.0, 2.0, drapeCols[di++ % drapeCols.length]), x, 5.75, 10.36, Math.PI);
 
-  // Lighting fixtures
-  for (const x of [-5, 0, 5]) { add(group, globeLamp({ h: 3.0 }), x, 0, -10.4); collide(colliders, x, -10.4, 0.35); }
+  // Light fixtures
   for (const z of [5.6, 10.6]) for (const x of [-1.7, 1.7]) { add(group, globeLamp({ h: 2.8, globes: 3 }), x, 0, z); collide(colliders, x, z, 0.3); }
   for (const [x, z] of [[-9, -7.5], [9, -7.5], [-9, 0], [9, 0], [-9, 7.5], [9, 7.5]]) add(group, pendant(3.4), x, HUB_BOX.h, z);
   for (const z of [-8, -4, 4, 8]) {
@@ -365,7 +392,7 @@ function buildHubShell(group, colliders, accents) {
   }
   for (const x of [-8, -4, 4, 8]) { add(group, sconce(), x, 3.2, 11.75, Math.PI); add(group, sconce(), x, 7.6, 11.75, Math.PI); }
 
-  // Sculptures, benches, rope ring around the welcome plinth
+  // Sculptures, benches, palms, display cases, rope ring around the welcome plinth
   const benchMats = { seat: mats.stone, legs: mats.trim };
   bench(group, colliders, -9.3, 4.2, Math.PI / 2, benchMats);
   bench(group, colliders, 9.3, 4.2, -Math.PI / 2, benchMats);
@@ -375,17 +402,19 @@ function buildHubShell(group, colliders, accents) {
   pedestalWith(group, colliders, mats, 10, -9.6, 'bust');
   pedestalWith(group, colliders, mats, -10, 9.6, 'vase');
   pedestalWith(group, colliders, mats, 10, 9.6, 'vase');
+  for (const [x, z] of [[-10.6, -6.6], [10.6, -6.6], [-10.6, 6.6], [10.6, 6.6]]) { add(group, palm(), x, 0, z); collide(colliders, x, z, 0.45); }
+  [['hourglass', -5.4], ['lantern', 5.4]].forEach(([kind, x]) => { add(group, artefactCase(kind, mats.trim), x, 0, 10.5); collide(colliders, x, 10.5, 0.62, 0.48); });
+  for (const x of [-7.4, 7.4]) { add(group, globeOnStand(), x, 0, 10.4); collide(colliders, x, 10.4, 0.3); }
   const ring = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; ring.push([Math.cos(a) * 1.9, Math.sin(a) * 1.9]); }
   group.add(ropeLine(ring, { closed: true }));
   collide(colliders, 0, 0, 1.75);
 }
 
-function buildHubFixtures(group, interactables, doors) {
-  const title = sign([['MUSEUM 2046', 64, '#e0a458'], ['The achievements of humanity', 30], ['Walk to a door · press E', 24, '#c9bfae']], 6, 2.4, { bg: '#1c1712' });
+function buildHubFixtures(group, interactables, doors, sideDoors) {
+  const title = sign([['MUSEUM 2046', 64, '#e0a458'], ['The achievements of humanity', 30], ['Walk through an open door', 24, '#c9bfae']], 6, 2.4, { bg: '#1c1712' });
   title.position.set(0, 7.5, -11.7); group.add(title);
   const tf = ornateFrame(6, 2.4); tf.position.set(0, 7.5, -11.75); group.add(noRaycast(tf));
 
-  // Welcome plinth (mascot / guided tour anchor). Its collider comes from the rope ring.
   const stone = pbr('marble', { rx: 1, ry: 1, roughness: 0.4 });
   const plinth = boxMat(1.4, 1.1, 1.4, stone); plinth.position.set(0, 0.55, 0); group.add(plinth);
   const cap = boxMat(1.6, 0.12, 1.6, gold()); cap.position.set(0, 1.16, 0); group.add(cap);
@@ -395,95 +424,100 @@ function buildHubFixtures(group, interactables, doors) {
   chrono.group.userData.interact = { type: 'mascot', label: 'Talk to Chrono' };
   group.add(chrono.group); interactables.push(chrono.group);
 
-  // Casino (east) and Info ou Intox (west): sign behind real doors that open as you approach
+  // Casino (east, luxury canopy) and Info ou Intox (west, newsroom): walk in to open them
   const sides = [
-    { x: 11.75, rot: -Math.PI / 2, lines: [['CASINO DU TEMPS', 44, '#ff7a5c'], ['Virtual tokens only', 24]], accent: '#ff7a5c', glow: 0xff5a8a, neon: '★ CASINO ★', interact: { type: 'casino', label: 'Enter the casino' } },
-    { x: -11.75, rot: Math.PI / 2, lines: [['INFO OU INTOX ?', 44, '#4fe0a8'], ['Test a claim', 26]], accent: '#4fe0a8', glow: 0x4fe0a8, neon: 'INFO OU INTOX ?', interact: { type: 'factcheck', label: 'Check a claim' } },
+    { x: 11.75, rot: -Math.PI / 2, lines: [['CASINO DU TEMPS', 44, '#ff7a5c'], ['Virtual tokens only', 24]], accent: '#e8c766', glow: 0xffb060, theme: 'casino', facade: casinoFacade, interact: { type: 'casino', label: 'Enter the casino' } },
+    { x: -11.75, rot: Math.PI / 2, lines: [['INFO OU INTOX ?', 44, '#4fe0a8'], ['Test a claim', 26]], accent: '#4fe0a8', glow: 0x4fe0a8, theme: 'press', facade: pressFacade, interact: { type: 'factcheck', label: 'Check a claim' } },
   ];
   for (const s of sides) {
     const dir = Math.sign(s.x);
     const sg = sign(s.lines, 2.6, 1.3, { accent: s.accent, bg: '#1c1712' });
     sg.position.set(s.x, 1.8, 0); sg.rotation.y = s.rot; sg.userData.interact = s.interact;
     group.add(sg); interactables.push(sg);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 3.0), glow(new THREE.Color(s.glow).multiplyScalar(0.35)));
-    back.position.set(s.x + dir * 0.03, 1.5, 0); back.rotation.y = s.rot; back.raycast = () => {}; group.add(back);
-    add(group, glowSprite(s.glow, 3.4, 0.4), s.x - dir * 0.6, 3.7, 0);
-    const neon = sign([[s.neon, 40, s.accent]], 2.6, 0.45, { bg: '#0d0b09', accent: s.accent, height: 96 });
-    neon.position.set(s.x - dir * 0.25, 5.35, 0); neon.rotation.y = s.rot; neon.raycast = () => {}; group.add(neon);
-    const { group: dg, door } = doubleDoor(2.9, 3.05, { interact: s.interact });
-    dg.position.set(s.x - dir * 0.45, 0, 0); dg.rotation.y = s.rot; group.add(dg);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 3.4), glow(new THREE.Color(s.glow).multiplyScalar(0.3)));
+    back.position.set(s.x + dir * 0.03, 1.7, 0); back.rotation.y = s.rot; back.raycast = () => {}; group.add(back);
+    add(group, s.facade(), s.x, 0, 0, s.rot);
+    const { group: dg, door } = doubleDoor(3.0, 3.5, { interact: s.interact, theme: s.theme });
+    dg.position.set(s.x - dir * 0.2, 0, 0); dg.rotation.y = s.rot; group.add(dg);
     doors.add(door, dg, { allow: true });
+    const fx = doorParticles(s.glow, 2.6, 3.3, 40); fx.position.set(s.x - dir * 0.6, 0, 0); fx.rotation.y = s.rot; group.add(fx);
+    sideDoors.push({ door, interact: s.interact, dir });
   }
   return chrono;
 }
 
-function buildPortals(group, unlockedEras, doors, portalDoors) {
+function buildPortals(group, unlockedEras, doors, hubPortals) {
   CONTENT.eras.forEach((era, i) => {
-    const x = PORTAL_X(i), open = unlockedEras.includes(era.id);
+    const x = PORTAL_X(i), open = unlockedEras.includes(era.id), kind = KINDS[i] || 'hall';
+    const accent = new THREE.Color(era.theme.accent).getHex();
     const interact = { type: 'portal', eraId: era.id, locked: !open, label: open ? `Enter ${era.label}` : `${era.label} — locked` };
-    const frame = open ? boxMat(2.6, 4, 0.3, gold()) : box(2.6, 4, 0.3, 0x3a3833, { roughness: 0.6 });
-    frame.position.set(x, 2, -11.6); group.add(frame);
+    const frame = open ? boxMat(2.6, 4.2, 0.3, gold()) : box(2.6, 4.2, 0.3, 0x3a3833, { roughness: 0.6 });
+    frame.position.set(x, DAIS + 2, -11.62); group.add(frame);
     const face = sign(
       [[`ERA ${era.index}`, 40, open ? '#e0a458' : '#777'], [era.label, 44], [open ? era.title : 'LOCKED', 26, open ? '#cfd6e4' : '#777']],
-      2.1, 3.4, { bg: open ? '#162033' : '#1a1a1a', accent: open ? era.theme.accent : '#444', width: 320, height: 512 });
-    face.position.set(x, 2, -11.44); face.userData.interact = interact; group.add(face);
-    if (open) add(group, glowSprite(new THREE.Color(era.theme.accent).getHex(), 2.6, 0.3), x, 4.5, -11.3);
-    // era name plate above the arch
-    const plate = sign([[era.label, 30, open ? era.theme.accent : '#8a8070'], [era.title, 22, '#efe5d0']], 1.9, 0.5, { bg: '#1c1712', accent: open ? era.theme.accent : '#555', height: 128 });
-    plate.position.set(x, 6.0, -11.68); plate.raycast = () => {}; group.add(plate);
-    // the doors
-    const { group: dg, door } = doubleDoor(2.5, 3.95, { interact, color: open ? 0xffffff : 0x9a948a });
-    dg.position.set(x, 0, -11.22); group.add(dg);
-    if (!open) {
-      const lock = sign([['LOCKED', 30, '#c9a14a'], ['pass the previous quiz', 18, '#c9bfae']], 1.1, 0.45, { bg: '#1c1712', accent: '#c9a14a', height: 128 });
-      lock.position.set(x, 1.9, -11.1); lock.userData.interact = interact; group.add(lock);
-    }
+      2.1, 3.3, { bg: open ? '#162033' : '#1a1a1a', accent: open ? era.theme.accent : '#444', width: 320, height: 512 });
+    face.position.set(x, DAIS + 1.75, -11.46); face.userData.interact = interact; group.add(face);
+    const plate = sign([[`${era.label} · ${era.title}`, 30, open ? era.theme.accent : '#8a8070']], 2.2, 0.36, { bg: '#1c1712', accent: open ? era.theme.accent : '#555', height: 84 });
+    plate.position.set(x, DAIS + 3.88, -11.4); plate.raycast = () => {}; group.add(plate);
+    add(group, eraDoorDressing(kind, era.theme.accent, open), x, DAIS, -11.3);
+    const { group: dg, door } = doubleDoor(2.5, 3.6, { interact, theme: DOOR_THEMES[i], color: open ? 0xffffff : 0x8a847a });
+    dg.position.set(x, DAIS, -11.22); group.add(dg);
     doors.add(door, dg, { allow: open });
-    portalDoors.set(era.id, door);
+    let surface = null;
+    if (open) {
+      surface = portalSurface(2.5, 3.6, accent);
+      surface.position.set(x, DAIS + 1.8, Z_H); surface.userData.interact = interact; group.add(surface);
+      const fx = doorParticles(accent, 2.3, 3.5); fx.position.set(x, DAIS, -11.0); group.add(fx);
+      add(group, glowSprite(accent, 2.4, 0.3), x, DAIS + 4.9, -11.45);
+    } else {
+      const lock = sign([['LOCKED', 30, '#c9a14a'], ['pass the previous quiz', 18, '#c9bfae']], 1.1, 0.45, { bg: '#1c1712', accent: '#c9a14a', height: 128 });
+      lock.position.set(x, DAIS + 1.9, -11.08); lock.userData.interact = interact; group.add(lock);
+    }
+    hubPortals.set(era.id, { eraId: era.id, x, door, surface, open });
   });
 }
 
 // ---------- gallery ----------
 const GAL_BOX = { x0: -8, x1: 8, z0: GZ - 15, z1: GZ + 15, h: 6 };
 const COL_Z = [GZ + 11, GZ + 5, GZ - 1, GZ - 7, GZ - 13];
+const BAYS = [GZ + 8, GZ + 2, GZ - 4, GZ - 10];
 
-/** Per-era identity. Verified eras are historic halls; SCENARIO eras are clearly futuristic. */
 function galleryStyle(era) {
   const t = era.theme;
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.55 });
   switch (era.index) {
-    case 1: return { // natural-history hall: wood, red carpet, torches, coffered ceiling
-      kind: 'hall', future: false, fog: [0x3a2a1a, 10, 48], bg: 0x120c08, light: 0xffd6a0,
+    case 1: return {
+      kind: 'hall', future: false, fog: [0x140d08, 7, 38], bg: 0x070504, light: 0xffc890, hemi: 0.45,
       floor: pbr('parquet', { rx: 4, ry: 7.5, roughness: 0.7 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint('#c9a77a', 0.7) }),
       ceil: new THREE.MeshStandardMaterial({ map: cofferTexture(8, 15), roughness: 0.8 }),
       stone: pbr('marble', { rx: 1, ry: 2, roughness: 0.4 }), trim: darkWood, low: darkWood, lowH: 1.5,
-      plaque: PARCHMENT, carpet: '#7a1424',
+      plaque: PARCHMENT, carpet: '#7a1424', nosing: gold(),
     };
-    case 2: return { // observatory: marble, night-sky vault, brass
+    case 2: return {
       kind: 'observatory', future: false, fog: [0x141a2a, 12, 55], bg: 0x05070d, light: 0xdfe8ff,
       floor: pbr('marbleTiles', { rx: 4, ry: 7.5, color: tint(t.floor, 0.2), roughness: 0.5 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint(t.wall, 0.6) }),
       ceil: null,
       stone: pbr('marble', { rx: 1, ry: 2, roughness: 0.4 }), trim: pbr('marble', { rx: 4, ry: 0.5, color: 0x9aa6b8, roughness: 0.4 }),
       low: pbr('marble', { rx: 4, ry: 0.5, color: 0x55607a, roughness: 0.4 }), lowH: 1.0,
-      plaque: PARCHMENT, carpet: '#1b2c55',
+      plaque: PARCHMENT, carpet: '#1b2c55', nosing: gold(),
     };
-    case 3: return { // bright lab (SCENARIO)
+    case 3: return {
       kind: 'lab', future: true, fog: [0xdff5ee, 16, 70], bg: 0xe8f6f1, light: 0xf2fffb,
       floor: pbr('terrazzo', { rx: 4, ry: 7.5, roughness: 0.3 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint(t.wall, 0.2), emissive: 0x4a5a56 }),
       ceil: new THREE.MeshStandardMaterial({ color: 0xf4fbf8, roughness: 0.5 }),
       stone: new THREE.MeshStandardMaterial({ color: 0xf2f5f4, metalness: 0.1, roughness: 0.25 }),
-      trim: glow(t.accent), low: glow(t.accent), lowH: 0.06,
+      trim: glow(t.accent), low: glow(t.accent), lowH: 0.06, nosing: glow(t.accent),
       plaque: { bg: '#f4fbf8', fg: '#13302a', accent: t.accent, year: '#1f8a6a', sub: '#4a6a62' },
     };
-    default: return { // star station (SCENARIO)
+    default: return {
       kind: 'station', future: true, fog: [0x0c0818, 12, 50], bg: 0x05030c, light: 0xe6d8ff,
       floor: pbr('terrazzo', { rx: 4, ry: 7.5, color: 0x4a3f66, roughness: 0.3 }),
       walls: new THREE.MeshStandardMaterial({ color: 0x1c1830, metalness: 0.6, roughness: 0.35 }),
       ceil: new THREE.MeshStandardMaterial({ color: 0x0d0b18, roughness: 0.6 }),
-      stone: darkMetal(), trim: glow(t.accent), low: glow(t.accent), lowH: 0.06,
+      stone: darkMetal(), trim: glow(t.accent), low: glow(t.accent), lowH: 0.06, nosing: glow(t.accent),
       plaque: { bg: '#0f0c1c', fg: '#f1ebff', accent: t.accent, year: t.accent, sub: '#a99cc8' },
     };
   }
@@ -501,9 +535,13 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
-  const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
-  obj.position.y = 1.55; obj.userData.spin = anomaly ? 2.5 : 0.7; g.add(obj);
+  const model = anomaly ? null : exhibitModel(exhibit.id);
+  if (model) { model.position.y = 1.45; g.add(model); }
+  else {
+    const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
+    const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
+    obj.position.y = 1.55; obj.userData.spin = anomaly ? 2.5 : 0.7; g.add(obj);
+  }
   const halo = glowSprite(color, 1.6, 0.35); halo.position.y = 1.55; g.add(halo);
   const p = anomaly ? { bg: '#111319', fg: '#f4efe6', accent: '#00ffcc', year: '#00ffcc', sub: '#9aa3b5' } : style.plaque;
   const plaque = sign([[exhibit.year, 26, p.year], [exhibit.title, 30], [exhibit.short || '', 22, p.sub]], 1.6, 0.8, { bg: p.bg, fg: p.fg, accent: p.accent });
@@ -512,7 +550,6 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
   return g;
 }
 
-/** Era 1 centrepiece: a two-lobed comet sculpture hung on cables (decoration). */
 function cometSculpture() {
   const g = new THREE.Group();
   const rock = new THREE.MeshStandardMaterial({ color: 0x5a5148, roughness: 0.95, flatShading: true });
@@ -528,7 +565,6 @@ function cometSculpture() {
   return noRaycast(g);
 }
 
-/** Era 2 centrepiece: brass telescope on a tripod. */
 function telescope() {
   const g = new THREE.Group();
   const brass = new THREE.MeshStandardMaterial({ color: 0xb8893a, metalness: 1, roughness: 0.3 });
@@ -543,14 +579,15 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style) {
+function buildGalleryShell(group, colliders, era, style, doors) {
+  if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
     ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04 }
     : { lowMat: style.low, topMat: style.trim, lowH: style.lowH });
   const accent = new THREE.Color(era.theme.accent).getHex();
+  steps(group, { x0: -7.8, x1: 7.8, zFront: GZ + 11.7, to: GZ + 14.8, rising: 1, mat: style.future ? style.stone : style.trim, nosing: style.nosing });
 
-  // Columns / pillars between exhibit bays
   for (const z of COL_Z) for (const x of [-7.35, 7.35]) {
     if (style.future) {
       add(group, boxMat(0.5, GAL_BOX.h, 0.5, style.stone), x, GAL_BOX.h / 2, z);
@@ -558,15 +595,18 @@ function buildGalleryShell(group, colliders, era, style) {
     } else add(group, noRaycast(column(GAL_BOX.h, style.stone, 0.3, style.kind === 'hall' ? style.stone : style.trim)), x, 0, z);
     collide(colliders, x, z, 0.42);
   }
-
-  if (style.carpet) add(group, carpet(2.4, 27, { color: style.carpet }), 0, 0, GZ);
+  if (style.carpet) add(group, carpet(2.4, 25, { color: style.carpet }), 0, 0, GZ - 1);
 
   if (style.kind === 'hall') {
-    for (const z of [GZ + 8, GZ + 2, GZ - 4, GZ - 10]) for (const x of [-7.75, 7.75]) add(group, torch(), x, 3.3, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+    for (const z of BAYS) for (const x of [-7.75, 7.75]) add(group, torch(), x, 3.3, z, faceIn(x));
+    for (const z of BAYS) for (const x of [-7.55, 7.55]) { add(group, bookshelf(2.4, 2.4), x, 0, z, faceIn(x)); collide(colliders, x, z, 0.25, 1.2); }
+    for (const x of [-4.6, 4.6]) add(group, framedArt(2.6, 1.6, drawOldMap), x, 3.0, GZ + 14.74, Math.PI);
     placeProp(group, 'chandelier_01', 0, GAL_BOX.h - 0.02, GZ + 8, { scale: 1.5 });
     placeProp(group, 'chandelier_01', 0, GAL_BOX.h - 0.02, GZ - 6, { scale: 1.5 });
     add(group, cometSculpture(), -0.4, 3.9, GZ + 2);
     for (const z of [GZ + 10.5, GZ - 9.5]) for (const x of [-1.8, 1.8]) { add(group, globeLamp({ h: 2.6, globes: 3 }), x, 0, z); collide(colliders, x, z, 0.3); }
+    for (const x of [-6.2, 6.2]) { add(group, globeOnStand(), x, 0, GZ - 11.6); collide(colliders, x, GZ - 11.6, 0.3); }
+    for (const x of [-6.6, 6.6]) { add(group, palm(), x, 0, GZ + 10.3); collide(colliders, x, GZ + 10.3, 0.45); }
   } else if (style.kind === 'observatory') {
     const vault = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 30, 48, 1, true, 0, Math.PI),
       new THREE.MeshBasicMaterial({ map: nightSkyTexture({ moon: true }), side: THREE.BackSide, toneMapped: false }));
@@ -579,8 +619,13 @@ function buildGalleryShell(group, colliders, era, style) {
     group.add(balcony({ ...balc, x0: -7.1, z0: GZ - 14.6, x1: -7.1, z1: GZ + 14.6, outward: [-1, 0] }));
     group.add(balcony({ ...balc, x0: 7.1, z0: GZ - 14.6, x1: 7.1, z1: GZ + 14.6, outward: [1, 0] }));
     add(group, telescope(), 0, 0, GZ + 2); collide(colliders, 0, GZ + 2, 0.5);
-    for (const z of [GZ + 9, GZ + 4, GZ - 3, GZ - 8]) add(group, pendant(6.5, { color: 0xeaf0ff, size: 0.2 }), 0, 11, z);
-    for (const z of [GZ + 8, GZ + 2, GZ - 4, GZ - 10]) for (const x of [-7.75, 7.75]) add(group, sconce({ color: 0xdfe8ff }), x, 3.0, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+    add(group, orrery(), 0, 0, GZ - 8.2); collide(colliders, 0, GZ - 8.2, 0.65);
+    for (const z of [GZ + 9, GZ + 4, GZ - 3]) add(group, pendant(6.5, { color: 0xeaf0ff, size: 0.2 }), 0, 11, z);
+    for (const z of BAYS) for (const x of [-7.75, 7.75]) {
+      add(group, sconce({ color: 0xdfe8ff }), x, 3.3, z, faceIn(x));
+      add(group, framedArt(2.0, 1.3, drawStarChart, 0xb8893a), x - Math.sign(x) * 0.03, 1.9, z, faceIn(x));
+    }
+    for (const x of [-6.2, 6.2]) { add(group, globeOnStand(), x, 0, GZ - 11.6); collide(colliders, x, GZ - 11.6, 0.3); }
   } else if (style.kind === 'lab') {
     for (const z of [GZ + 9, GZ + 3, GZ - 3, GZ - 9]) {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.2), glow(0xffffff)); panel.rotation.x = Math.PI / 2; panel.position.set(0, GAL_BOX.h - 0.02, z); panel.raycast = () => {}; group.add(panel);
@@ -591,8 +636,11 @@ function buildGalleryShell(group, colliders, era, style) {
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.3, 0.12, 48), style.stone); pad.position.set(0, 0.06, GZ + 2); group.add(pad);
     const padRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.03, 6, 64), glow(accent)); padRing.rotation.x = Math.PI / 2; padRing.position.set(0, 0.13, GZ + 2); group.add(padRing);
     collide(colliders, 0, GZ + 2, 1.3);
+    for (const z of BAYS) for (const x of [-7.74, 7.74]) add(group, holoScreen(2.4, 1.3, era.theme.accent), x, 2.4, z, faceIn(x));
+    for (const x of [-6.6, 6.6]) { add(group, serverRack(accent), x, 0, GZ - 12.6); collide(colliders, x, GZ - 12.6, 0.45); }
+    add(group, drone(accent), -3, 3.7, GZ + 5); add(group, drone(accent), 3, 4.1, GZ - 2); add(group, drone(accent), 0, 4.4, GZ - 7);
+    for (const x of [-6.6, 6.6]) { add(group, palm(), x, 0, GZ + 10.3); collide(colliders, x, GZ + 10.3, 0.45); }
   } else {
-    // station: star windows between pillars, glow rings, floating planet hologram
     const sky = nightSkyTexture({ moon: false, planet: true, tint: '#1a0f33' });
     for (const s of [-1, 1]) for (let i = 0; i < COL_Z.length - 1; i++) {
       const zc = (COL_Z[i] + COL_Z[i + 1]) / 2;
@@ -601,12 +649,16 @@ function buildGalleryShell(group, colliders, era, style) {
       const fr = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(5.0, 3.2)), new THREE.LineBasicMaterial({ color: accent }));
       fr.position.copy(win.position); fr.position.x -= s * 0.01; fr.rotation.copy(win.rotation); fr.raycast = () => {}; group.add(fr);
     }
-    for (const z of [GZ + 8, GZ + 2, GZ - 4, GZ - 10]) add(group, bulbRing(1.3, { color: accent, n: 12 }), 0, GAL_BOX.h - 0.3, z);
+    for (const z of BAYS) add(group, bulbRing(1.3, { color: accent, n: 12 }), 0, GAL_BOX.h - 0.3, z);
     const planet = new THREE.Mesh(new THREE.SphereGeometry(1.0, 48, 24), new THREE.MeshStandardMaterial({ color: 0x7a5ac8, emissive: 0x2a1460, roughness: 0.6 }));
     planet.position.set(0, 2.6, GZ + 2); planet.userData.spin = 0.2; group.add(planet);
     const pr = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.04, 6, 96), glow(accent)); pr.position.set(0, 2.6, GZ + 2); pr.rotation.x = 1.25; pr.userData.spin = 0.3; group.add(pr);
     add(group, glowSprite(accent, 5, 0.3), 0, 2.6, GZ + 2);
     collide(colliders, 0, GZ + 2, 0.9);
+    for (const [x, y, z] of [[-3.2, 3.8, GZ + 5], [3.2, 4.2, GZ + 5], [-3.2, 4.0, GZ - 7], [3.2, 3.7, GZ - 7], [0, 4.6, GZ - 2]]) add(group, crystal(accent), x, y, z);
+    for (const x of [-6.3, 6.3]) { add(group, console3d(accent), x, 0, GZ - 12.3); collide(colliders, x, GZ - 12.3, 0.75, 0.4); }
+    add(group, crate(), -6.6, 0, GZ + 10.2); add(group, crate(), 6.6, 0, GZ + 10.2); add(group, crate(0x2a3450), 6.6, 0.9, GZ + 10.2);
+    collide(colliders, -6.6, GZ + 10.2, 0.5); collide(colliders, 6.6, GZ + 10.2, 0.5);
   }
 
   const benchMats = style.future ? { seat: style.stone, legs: style.stone, edge: glow(accent) } : { seat: style.stone, legs: style.trim };
@@ -614,19 +666,28 @@ function buildGalleryShell(group, colliders, era, style) {
   bench(group, colliders, 0, GZ - 4, Math.PI / 2, benchMats);
 }
 
+let galleryModelPromise = null; // the HEAD check for era-gallery.glb runs once
+async function galleryModel() {
+  galleryModelPromise ??= loadModel('era-gallery.glb');
+  const m = await galleryModelPromise;
+  return m ? m.clone(true) : null;
+}
+
 async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
-  const model = await loadModel('era-gallery.glb');
-  let slots = null;
+  const accent = new THREE.Color(t.accent).getHex();
+  const model = await galleryModel();
+  let slots = null, layout = null;
   if (model) {
     const m = extractMarkers(model);
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    buildGalleryShell(group, colliders, era, style);
+    layout = buildGalleryShell(group, colliders, era, style, doors) || null;
   }
+  galleryGround = layout?.ground || null;
 
   const banner = sign([[`ERA ${era.index} · ${era.label}`, 40, t.accent], [era.title, 48], [era.verified ? 'Verified history' : 'SCENARIO — imagined future, not fact', 26, era.verified ? '#c9bfae' : '#ffb35c']], 6, 2.4, { accent: t.accent, bg: '#1c1712' });
   banner.position.set(0, 3.9, GZ - 14.7); group.add(banner);
@@ -637,58 +698,56 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     const shown = swapped ? { ...ex, year: '????', title: anomaly.title, short: 'something is wrong…' } : ex;
     const color = swapped ? 0x00ffcc : PALETTE[ex.color] || PALETTE.gold;
     const stand = exhibitStand(shown, color, style, { anomaly: swapped });
-    const pos = slots?.[i] || new THREE.Vector3(i % 2 ? 4.5 : -4.5, 0, GZ + 8 - i * 6);
-    stand.position.set(pos.x, 0, pos.z);
-    stand.rotation.y = pos.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const slot = layout?.slot?.(ex.id, i) || null;
+    const pos = slots?.[i] || (slot ? new THREE.Vector3(slot.x, slot.y || 0, slot.z) : new THREE.Vector3(i % 2 ? 4.5 : -4.5, 0, GZ + 8 - i * 6));
+    stand.position.set(pos.x, pos.y || 0, pos.z);
+    stand.rotation.y = slot ? slot.rotY : pos.x < 0 ? Math.PI / 2 : -Math.PI / 2;
     const interact = swapped
       ? { type: 'anomaly', anomalyId: anomaly.id, eraId, label: 'Inspect (something is off)' }
       : { type: 'exhibit', exhibitId: ex.id, eraId, label: `Read: ${ex.title}` };
     stand.userData.interact = interact;
     group.add(stand); interactables.push(stand);
-    if (!style.future) {
-      // velvet rope arc on the aisle side
+    if (slot) collide(colliders, pos.x, pos.z, 0.75);
+    else if (!style.future) {
       const side = pos.x < 0 ? 1 : -1, pts = [];
       for (let k = 0; k <= 3; k++) { const a = -Math.PI / 2 + (k / 3) * Math.PI; pts.push([pos.x + side * Math.cos(a) * 1.3, pos.z + Math.sin(a) * 1.3]); }
       group.add(ropeLine(pts));
       collide(colliders, pos.x + side * 0.3, pos.z, 1.0, 1.3);
     } else collide(colliders, pos.x, pos.z, 0.65);
-
-    // Easel poster across the aisle (same fields as the exhibit, nothing invented)
     if (!slots) {
       const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' });
       const e = easel(tex);
-      e.position.set(-pos.x * 1.05, 0, pos.z); e.rotation.y = pos.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+      const ep = slot?.easel || { x: -pos.x * 1.05, z: pos.z, rotY: pos.x < 0 ? -Math.PI / 2 : Math.PI / 2 };
+      e.position.set(ep.x, 0, ep.z); e.rotation.y = ep.rotY;
       e.userData.interact = interact; group.add(e);
-      collide(colliders, -pos.x * 1.05, pos.z, 0.6);
+      collide(colliders, ep.x, ep.z, 0.6);
     }
-
-    // Museum spotlight on each exhibit
     const spot = new THREE.SpotLight(style.light, 28, 9, 0.55, 0.6, 1.6);
-    spot.position.set(pos.x * 0.35, 5.6, pos.z);
-    spot.target.position.set(pos.x, 1.2, pos.z);
+    if (slot) { spot.position.set(pos.x, (pos.y || 0) + 4.2, pos.z + 0.8); spot.target.position.set(pos.x, (pos.y || 0) + 1.3, pos.z); }
+    else { spot.position.set(pos.x * 0.35, 5.6, pos.z); spot.target.position.set(pos.x, 1.2, pos.z); }
     group.add(spot, spot.target);
   });
 
-  // Era exit: the quiz terminal at the far end
   const quiz = sign([['ERA EXIT', 40, t.accent], ['Knowledge check', 30], ['Pass to unlock the next era', 22, '#c9bfae']], 2.4, 1.2, { accent: t.accent, bg: '#1c1712' });
   quiz.position.set(0, 1.6, GZ - 12); quiz.userData.interact = { type: 'quiz', eraId, label: 'Take the knowledge check' };
   const qBase = boxMat(2.6, 1, 0.6, style.stone); qBase.position.set(0, 0.5, GZ - 12.35);
   group.add(quiz, qBase); interactables.push(quiz);
-  add(group, glowSprite(new THREE.Color(t.accent).getHex(), 3, 0.35), 0, 1.6, GZ - 12.15);
+  add(group, glowSprite(accent, 3, 0.35), 0, 1.6, GZ - 12.15);
   collide(colliders, 0, GZ - 12.3, 1.3, 0.4);
 
-  // Return door at the entrance
+  // Exit: themed door on the landing; once open it shows the rotunda live
   const backInteract = { type: 'return', label: 'Return to the hub' };
-  const back = sign([['← BACK TO THE HUB', 34, '#e0a458']], 2.4, 0.8, { bg: '#1c1712' });
-  back.position.set(0, 3.6, GZ + 14.7); back.rotation.y = Math.PI; back.userData.interact = backInteract;
+  const back = sign([['← THE ROTUNDA', 34, '#e0a458']], 2.4, 0.7, { bg: '#1c1712' });
+  back.position.set(0, DAIS + 3.55, GZ + 14.7); back.rotation.y = Math.PI; back.userData.interact = backInteract;
   group.add(back); interactables.push(back);
-  const backGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.0), glow(0xffe2b0));
-  backGlow.position.set(0, 1.5, GZ + 14.76); backGlow.rotation.y = Math.PI; backGlow.userData.interact = backInteract; group.add(backGlow);
-  const { group: dg, door } = doubleDoor(2.4, 3.05, { interact: backInteract, color: style.future ? 0x8a8a9a : 0xffffff });
-  dg.position.set(0, 0, GZ + 14.6); dg.rotation.y = Math.PI; group.add(dg);
+  const { group: dg, door } = doubleDoor(2.4, 3.05, { interact: backInteract, theme: DOOR_THEMES[era.index - 1] || 'classic' });
+  dg.position.set(0, DAIS, GZ + 14.6); dg.rotation.y = Math.PI; group.add(dg);
   doors.add(door, dg, { allow: true });
+  const surface = portalSurface(2.4, 3.05, 0xffd890);
+  surface.position.set(0, DAIS + 1.525, Z_G); surface.rotation.y = Math.PI; surface.userData.interact = backInteract; group.add(surface);
+  const fx = doorParticles(0xffd890, 2.2, 3.0, 50); fx.position.set(0, DAIS, Z_G - 0.3); fx.rotation.y = Math.PI; group.add(fx);
 
-  return { era, style, door };
+  return { era, style, door, surface, layout };
 }
 
 // ---------- public API ----------
@@ -698,33 +757,42 @@ export function createMuseum(scene) {
   scene.fog = new THREE.Fog(HUB_ATMOS.fog[0], HUB_ATMOS.fog[1], HUB_ATMOS.fog[2]);
   scene.environment = warmEnvironment();
   scene.environmentIntensity = 0.55;
-  scene.add(new THREE.HemisphereLight(0xfff1dc, 0x3a3026, 1.25));
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x3a3026, 1.25); scene.add(hemi);
   const sun = new THREE.PointLight(0xffe6c0, 160, 40, 1.6); sun.position.set(0, 13, 0); scene.add(sun);
   for (const x of [-5, 5]) { const l = new THREE.PointLight(0xffd9a0, 22, 12); l.position.set(x, 4, -8.5); scene.add(l); }
   const galleryLights = [0, 1, 2].map((i) => { const l = new THREE.PointLight(0xffffff, 40, 20); l.position.set(0, 5, GZ + 10 - i * 10); scene.add(l); return l; });
+  setGroundHeight(groundAt);
 
-  // camera tracking: the renderer hands us the camera every frame
-  const camPos = new THREE.Vector3(0, 1.65, 9), camDir = new THREE.Vector3(0, 0, -1);
+  // camera tracking: the renderer hands us the camera every frame (portal passes use another camera)
+  const camPos = new THREE.Vector3(0, 1.65, 9), camDir = new THREE.Vector3(0, 0, -1), prevPos = new THREE.Vector3(0, 1.65, 9);
+  let renderer = null, mainCam = null;
   const prevBefore = scene.onBeforeRender;
-  scene.onBeforeRender = function (renderer, s, camera, ...rest) {
-    camPos.copy(camera.position); camera.getWorldDirection(camDir);
-    return prevBefore?.call(this, renderer, s, camera, ...rest);
+  scene.onBeforeRender = function (r, s, camera, ...rest) {
+    mainCam ??= camera;
+    if (camera === mainCam) { renderer = r; camPos.copy(camera.position); camera.getWorldDirection(camDir); }
+    return prevBefore?.call(this, r, s, camera, ...rest);
   };
 
   const doors = createDoorController();
   const veil = createVeil();
   const ambience = createAmbience({ bus, EVENTS });
+  const portalRenderer = createPortalRenderer({ scale: 0.6 });
   const hub = new THREE.Group(); hub.name = 'hub'; scene.add(hub);
   let chrono = null; // hub hologram (buildHubFixtures)
-  const hubColliders = [], hubInteractables = [], portalDoors = new Map();
+  const hubColliders = [], hubInteractables = [], hubPortals = new Map(), sideDoors = [];
   let portalGroup = new THREE.Group(), unlocked = [];
-  let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, currentEra = null;
-  let inGallery = false, firstHub = true;
-  const spinners = [], flickers = [], waves = [];
+  let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
+  let galleryEra = null, galleryAnomalyId = null, prepping = null;
+  let currentEra = null, inGallery = false, firstHub = true;
+  let walking = false, walkedOut = false, pendingLook = null, cooldown = 0;
+  const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
 
   function setAtmosphere(st) {
     scene.fog.color.set(st.fog[0]); scene.fog.near = st.fog[1]; scene.fog.far = st.fog[2];
     scene.background.set(st.bg);
+    hemi.intensity = st.hemi ?? 1.25;
   }
 
   createMinimap({
@@ -734,8 +802,8 @@ export function createMuseum(scene) {
       if (camPos.z > -30) {
         const shapes = [{ kind: 'circle', x: 0, z: 0, r: ROT_R }, { kind: 'dot', x: 0, z: 0, r: 5, color: '#e0a458' }];
         CONTENT.eras.forEach((e, i) => shapes.push({ kind: 'rect', x: PORTAL_X(i), z: -11.3, w: 2.6, d: 0.9, color: unlocked.includes(e.id) ? e.theme.accent : '#5a554c', label: String(e.index), lz: 1.8 }));
-        shapes.push({ kind: 'rect', x: 11.3, z: 0, w: 0.9, d: 2.9, color: '#ff7a5c', label: 'Casino', lx: -3.2 });
-        shapes.push({ kind: 'rect', x: -11.3, z: 0, w: 0.9, d: 2.9, color: '#4fe0a8', label: 'Info?', lx: 2.8 });
+        shapes.push({ kind: 'rect', x: 11.3, z: 0, w: 0.9, d: 3.0, color: '#e8c766', label: 'Casino', lx: -3.2 });
+        shapes.push({ kind: 'rect', x: -11.3, z: 0, w: 0.9, d: 3.0, color: '#4fe0a8', label: 'Info?', lx: 2.8 });
         return { title: 'Rotunda · M = bigger', bounds: [HUB_BOX.x0, HUB_BOX.z0, HUB_BOX.x1, HUB_BOX.z1], shapes };
       }
       const era = currentEra && getEra(currentEra);
@@ -744,22 +812,63 @@ export function createMuseum(scene) {
         return { kind: 'dot', x: o.position.x, z: o.position.z, r: 5, color: type === 'quiz' ? '#ffb35c' : type === 'return' ? '#e9dfcc' : era?.theme.accent };
       });
       shapes.push({ kind: 'rect', x: 0, z: GZ - 12.3, w: 2.6, d: 0.6, color: '#ffb35c', label: 'Quiz', lz: 1.8 });
-      shapes.push({ kind: 'rect', x: 0, z: GZ + 14.6, w: 2.4, d: 0.5, color: '#e9dfcc', label: 'Exit', lz: -1.8 });
+      shapes.push({ kind: 'rect', x: 0, z: GZ + 14.6, w: 2.4, d: 0.5, color: '#e9dfcc', label: 'Rotunda', lz: -1.8 });
       return { title: era ? `Era ${era.index} · ${era.label}` : 'Gallery', bounds: [GAL_BOX.x0, GAL_BOX.z0, GAL_BOX.x1, GAL_BOX.z1], shapes };
     },
   });
 
+  function applyPendingLook() {
+    if (!pendingLook || !mainCam) return;
+    euler.set(pendingLook.pitch, mainCam.rotation.y, 0, 'YXZ');
+    euler.setFromQuaternion(mainCam.quaternion, 'YXZ'); euler.x = pendingLook.pitch;
+    mainCam.quaternion.setFromEuler(euler);
+    pendingLook = null;
+  }
+
   bus.on(EVENTS.ROOM_ENTERED, ({ roomId }) => {
-    if (roomId !== 'hub') return;
+    if (roomId === 'gallery') {
+      Object.assign(GALLERY.spawn, GALLERY_SPAWN0);
+      applyPendingLook();
+      return;
+    }
     setAtmosphere(HUB_ATMOS);
-    if (inGallery && !firstHub) veil.flash('Museum 2046', 'The Rotunda');
-    inGallery = false; firstHub = false;
+    if (inGallery && !firstHub && !walkedOut) veil.flash('Museum 2046', 'The Rotunda');
+    applyPendingLook();
+    for (const p of hubPortals.values()) p.door.hold = false;
+    inGallery = false; firstHub = false; walkedOut = false;
   });
 
   function collectAnimated() {
-    spinners.length = 0; flickers.length = 0;
-    waves.length = 0;
-    scene.traverse((o) => { if (o.userData.spin) spinners.push(o); if (o.userData.flicker) flickers.push(o); if (o.userData.wave) waves.push(o.userData.wave); });
+    animated.spin.length = 0; animated.flicker.length = 0; animated.tick.length = 0; animated.fx.length = 0; animated.wave.length = 0;
+    scene.traverse((o) => {
+      if (o.userData.spin) animated.spin.push(o);
+      if (o.userData.flicker) animated.flicker.push(o);
+      if (o.userData.tick) animated.tick.push(o);
+      if (o.userData.doorFx) animated.fx.push(o);
+      if (o.userData.wave) animated.wave.push(o.userData.wave);
+    });
+  }
+
+  async function buildGalleryFor(eraId, anomaly) {
+    if (gallery) { scene.remove(gallery); disposeTree(gallery); }
+    if (galleryDoor) doors.remove(galleryDoor);
+    gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
+    galleryColliders = []; galleryInteractables = [];
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
+    galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
+    galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
+    galleryLights.forEach((l, i) => {
+      l.color.set(built.style.light);
+      const at = built.layout?.lights?.[i];
+      if (at) { l.position.set(...at); l.intensity = 30; l.distance = 14; } else { l.position.set(0, 5, GZ + 10 - i * 10); l.intensity = 40; l.distance = 20; }
+    });
+    scene.add(gallery);
+    collectAnimated();
+    return built;
+  }
+  function prepare(eraId) {
+    if (inGallery || prepping || galleryEra === eraId) return;
+    prepping = buildGalleryFor(eraId, null).finally(() => { prepping = null; });
   }
 
   async function buildHub(unlockedEras) {
@@ -769,14 +878,95 @@ export function createMuseum(scene) {
     const model = await loadModel('museum-hub.glb');
     if (model) {
       const m = extractMarkers(model); shell.add(model); hubColliders.push(...m.colliders);
-      if (m.markers.spawn) Object.assign(HUB.spawn, { x: m.markers.spawn.x, z: m.markers.spawn.z });
+      if (m.markers.spawn) { Object.assign(HUB.spawn, { x: m.markers.spawn.x, z: m.markers.spawn.z }); Object.assign(HUB_SPAWN0, HUB.spawn); }
     } else buildHubShell(shell, hubColliders, CONTENT.eras.map((e) => e.theme.accent));
     hub.add(shell);
-    chrono = buildHubFixtures(hub, hubInteractables, doors);
+    chrono = buildHubFixtures(hub, hubInteractables, doors, sideDoors);
     hub.add(portalGroup);
-    buildPortals(portalGroup, unlocked, doors, portalDoors);
+    buildPortals(portalGroup, unlocked, doors, hubPortals);
     setAtmosphere(HUB_ATMOS);
     collectAnimated();
+  }
+
+  // ----- walking through portals -----
+  function look() { euler.setFromQuaternion(mainCam.quaternion, 'YXZ'); return { yaw: euler.y, pitch: euler.x }; }
+  function walkInto(p) {
+    const { yaw, pitch } = look();
+    walking = true; cooldown = 1.5; pendingLook = { pitch };
+    Object.assign(GALLERY.spawn, { x: camPos.x - p.x, z: camPos.z - Z_H + Z_G - 0.6, yaw });
+    if (!triggerInteract({ type: 'portal', eraId: p.eraId, locked: false, label: '' })) { walking = false; Object.assign(GALLERY.spawn, GALLERY_SPAWN0); }
+  }
+  function walkOut() {
+    const p = hubPortals.get(currentEra);
+    if (!p) return;
+    const { yaw, pitch } = look();
+    walkedOut = true; cooldown = 1.5; pendingLook = { pitch };
+    Object.assign(HUB.spawn, { x: camPos.x + p.x, z: camPos.z - Z_G + Z_H + 0.6, yaw });
+    triggerInteract({ type: 'return', label: '' });
+    Object.assign(HUB.spawn, HUB_SPAWN0);
+  }
+
+  function inView(obj) {
+    projView.multiplyMatrices(mainCam.projectionMatrix, mainCam.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(projView);
+    return frustum.intersectsObject(obj);
+  }
+  const keepGallery = new THREE.Plane(new THREE.Vector3(0, 0, -1), Z_G);
+  const keepHub = new THREE.Plane(new THREE.Vector3(0, 0, 1), -Z_H);
+  const offset = new THREE.Vector3();
+
+  function updatePortals(time) {
+    const surfaces = [];
+    for (const p of hubPortals.values()) if (p.surface) surfaces.push(p.surface);
+    if (exitSurface) surfaces.push(exitSurface);
+    const hidden = [...surfaces, ...animated.fx];
+    for (const s of surfaces) { s.material.uniforms.uTime.value = time; s.material.uniforms.uHasView.value = 0; }
+    let active = null;
+    if (!inGallery) {
+      let best = Infinity, nearest = null;
+      for (const p of hubPortals.values()) {
+        if (!p.surface) continue;
+        p.surface.visible = p.door.angle > 0.03;
+        p.surface.material.uniforms.uOpen.value = p.door.angle;
+        const d = Math.hypot(camPos.x - p.x, camPos.z - Z_H);
+        if (d < best) { best = d; nearest = p; }
+      }
+      if (nearest && best < 5.5) prepare(nearest.eraId);
+      if (nearest && nearest.surface.visible && galleryEra === nearest.eraId && !prepping) active = nearest;
+      if (active && renderer && inView(active.surface)) {
+        offset.set(-active.x, 0, Z_G - Z_H);
+        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepGallery, atmos: galleryStyleNow, hide: [...hidden, hub] });
+        const u = active.surface.material.uniforms; u.tView.value = tex; u.uHasView.value = 1; u.uRes.value.copy(portalRenderer.size);
+      }
+    } else if (exitSurface && galleryDoor) {
+      exitSurface.visible = galleryDoor.angle > 0.03;
+      exitSurface.material.uniforms.uOpen.value = galleryDoor.angle;
+      const p = hubPortals.get(currentEra);
+      if (p) p.door.hold = true;
+      if (p && exitSurface.visible && renderer && inView(exitSurface)) {
+        offset.set(p.x, 0, Z_H - Z_G);
+        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepHub, atmos: HUB_ATMOS, hide: [...hidden, gallery] });
+        const u = exitSurface.material.uniforms; u.tView.value = tex; u.uHasView.value = 1; u.uRes.value.copy(portalRenderer.size);
+      }
+    }
+  }
+
+  function updateCrossing(dt) {
+    if (!mainCam) return;
+    cooldown = Math.max(0, cooldown - dt);
+    if (cooldown > 0) return;
+    if (!inGallery && camPos.z > -30) {
+      for (const p of hubPortals.values()) {
+        if (p.open && p.door.angle > 0.5 && Math.abs(camPos.x - p.x) < 1.15 && camPos.z <= Z_H + 0.2 && galleryEra === p.eraId && !prepping) { walkInto(p); return; }
+      }
+      for (const sd of sideDoors) {
+        const edge = sd.dir * 11.1;
+        const crossed = sd.dir > 0 ? prevPos.x < edge && camPos.x >= edge : prevPos.x > edge && camPos.x <= edge;
+        if (crossed && Math.abs(camPos.z) < 1.4 && sd.door.angle > 0.4) { cooldown = 1.5; triggerInteract(sd.interact); return; }
+      }
+    } else if (inGallery && galleryDoor && galleryDoor.angle > 0.5 && Math.abs(camPos.x) < 1.15 && camPos.z >= Z_G - 0.2 && camPos.z < -30) {
+      walkOut();
+    }
   }
 
   let time = 0;
@@ -785,31 +975,28 @@ export function createMuseum(scene) {
     /** Re-draw portals (and their doors) after an era unlocks. */
     refreshPortals(unlockedEras) {
       unlocked = [...unlockedEras];
-      for (const d of portalDoors.values()) doors.remove(d);
-      portalDoors.clear();
+      for (const p of hubPortals.values()) doors.remove(p.door);
+      hubPortals.clear();
       hub.remove(portalGroup); disposeTree(portalGroup);
       portalGroup = new THREE.Group(); hub.add(portalGroup);
-      buildPortals(portalGroup, unlocked, doors, portalDoors);
+      buildPortals(portalGroup, unlocked, doors, hubPortals);
       collectAnimated();
     },
-    /** Rebuild the gallery for an era. `anomaly` (optional) swaps one exhibit — "Bug dans la matrice". */
+    /** Enter an era. Walking through its door is seamless; other entries (E, AI, reload) get the door + veil. */
     async loadEra(eraId, { anomaly } = {}) {
       await preloadDecor();
+      if (prepping) await prepping;
+      const walk = walking; walking = false;
       const era = getEra(eraId);
-      if (!inGallery) await doors.open(portalDoors.get(eraId)); // the portal door swings open first
-      await veil.show(`Era ${era.index} · ${era.label}${era.verified ? '' : ' · SCENARIO'}`, era.title);
-      if (gallery) { scene.remove(gallery); disposeTree(gallery); }
-      if (galleryDoor) doors.remove(galleryDoor);
-      gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
-      galleryColliders = []; galleryInteractables = [];
-      const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
-      galleryDoor = built.door; currentEra = eraId; inGallery = true;
-      galleryLights.forEach((l) => l.color.set(built.style.light));
-      setAtmosphere(built.style);
-      scene.add(gallery);
-      collectAnimated();
-      veil.hide(250);
-      return built.era;
+      const reuse = galleryEra === eraId && galleryAnomalyId === (anomaly?.id || null);
+      const kicker = `Era ${era.index} · ${era.label}${era.verified ? '' : ' · SCENARIO'}`;
+      if (!walk && !inGallery) await doors.open(hubPortals.get(eraId)?.door);
+      if (!walk && !reuse) await veil.show(kicker, era.title);
+      if (!reuse) await buildGalleryFor(eraId, anomaly);
+      currentEra = eraId; inGallery = true;
+      setAtmosphere(galleryStyleNow);
+      if (!walk) { if (reuse) veil.flash(kicker, era.title); else veil.hide(250); }
+      return era;
     },
     colliders() { return [...hubColliders, ...galleryColliders]; },
     /** Exhibit ids within `radius` of a position (sent to the MCP bridge). */
@@ -821,13 +1008,17 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
-      for (const s of spinners) s.rotation.y += s.userData.spin * dt;
-      for (const w of waves) w(time);
-      for (const f of flickers) {
+      for (const w of animated.wave) w(time);
+      for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
+      for (const f of animated.flicker) {
         const k = f.userData.flicker, v = k.base * (0.9 + 0.12 * Math.sin(time * 9 + k.phase) + 0.06 * Math.sin(time * 23 + k.phase * 2));
         f.scale.set(v, v, 1);
       }
+      for (const o of animated.tick) o.userData.tick(time, dt);
       doors.update(dt, camPos);
+      updateCrossing(dt);
+      updatePortals(time);
+      prevPos.copy(camPos);
     },
     /** The hub hologram (Chrono): turn its head toward a point, e.g. the camera. */
     chronoLookAt(v) { chrono?.lookAt(v); },

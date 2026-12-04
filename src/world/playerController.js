@@ -6,6 +6,10 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 
 const WALK = 4.2, SPRINT = 7.5, TURN = 2.2, RADIUS = 0.35, EYE = 1.65;
 
+// Floor height under the player (steps, landings). The museum sets it; default is flat.
+let groundAt = () => 0;
+export function setGroundHeight(fn) { groundAt = typeof fn === 'function' ? fn : () => 0; }
+
 export function createPlayerController(camera, domElement) {
   const controls = new PointerLockControls(camera, domElement);
   const keys = new Set();
@@ -52,11 +56,13 @@ export function createPlayerController(camera, domElement) {
     setEnabled(v) { enabled = v; keys.clear(); if (!v) controls.unlock(); },
     lock: safeLock,
     teleport(x, z, yaw = 0) {
-      camera.position.set(x, EYE, z);
+      camera.position.set(x, EYE + groundAt(x, z), z);
       camera.rotation.set(0, yaw, 0, 'YXZ');
     },
     update(dt) {
       if (!enabled) return;
+      const p = camera.position;
+      p.y += (EYE + groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 14); // smooth step up/down
       const k = (...codes) => codes.some((c) => keys.has(c));
       if (k('ArrowLeft')) camera.rotation.y += TURN * dt;
       if (k('ArrowRight')) camera.rotation.y -= TURN * dt;
@@ -67,10 +73,8 @@ export function createPlayerController(camera, domElement) {
       right.crossVectors(fwd, camera.up).normalize();
       const speed = (k('ShiftLeft', 'ShiftRight') ? SPRINT : WALK) * dt;
       const move = fwd.multiplyScalar(f).add(right.multiplyScalar(s)).normalize().multiplyScalar(speed);
-      const p = camera.position;
       if (!blocked(p.x + move.x, p.z)) p.x += move.x;   // slide along walls
       if (!blocked(p.x, p.z + move.z)) p.z += move.z;
-      p.y = EYE;
     },
   };
 }
