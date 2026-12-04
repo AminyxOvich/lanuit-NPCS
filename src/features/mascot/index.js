@@ -145,6 +145,10 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
   const audioRef = { ctx: null };
   let activeOverlay = null;
   let lastCommandTime = 0;
+  // Era 3 has its own in-world guide (ECHO), so Chrono stays hidden and silent in that gallery.
+  const QUIET_ERAS = new Set(['2026-2035']);
+  let quiet = false;
+  const setQuiet = (q) => { quiet = q; root.style.display = q ? 'none' : ''; };
 
   const apply = (s) => {
     box.classList.toggle('min', !!s.settings.mascotMinimized);
@@ -158,7 +162,7 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
     const s = getSnapshot();
     const isForced = force || mood === 'force';
     const visualMood = mood === 'force' ? 'neutral' : mood;
-    if (s.settings.mascotMuted && !isForced) return;
+    if (quiet || (s.settings.mascotMuted && !isForced)) return;
     textEl.textContent = text;
     box.dataset.mood = visualMood;
     badgeEl.textContent = visualMood === 'alert' ? 'MATRIX ALERT' : visualMood === 'happy' ? 'SYNCED' : 'GUIDE';
@@ -212,6 +216,7 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
   const offs = [
     on(EVENTS.MASCOT_SAY, ({ text, mood }) => say(text, mood)),
     on(EVENTS.ROOM_ENTERED, ({ roomId, eraId }) => {
+      setQuiet(roomId === 'gallery' && QUIET_ERAS.has(eraId));
       if (roomId !== 'hub') return;
       const now = Date.now();
       if (now - lastCommandTime < 400) return;
