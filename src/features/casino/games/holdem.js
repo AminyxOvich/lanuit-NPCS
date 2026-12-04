@@ -228,7 +228,7 @@ export function mountHoldem(root, ctx) {
     const live = eng.state.players.filter((p) => !p.out);
     for (let r = 0; r < 2; r++) for (const p of live) {
       ctx.sfx.card();
-      if (p.seat === 0) { $('.he-mycards').replaceChildren(...cards(p.hole.slice(0, r + 1), { anim: false })); }
+      if (p.seat === 0) { $('.he-mycards').replaceChildren(...cards(p.hole.slice(0, r + 1), { anim: false })); T?.setMine?.(p.hole.slice(0, r + 1)); }
       else { seatEl(p.seat).querySelector('.he-hole').replaceChildren(...Array.from({ length: r + 1 }, backEl)); T?.setHole(CREW[p.seat], r + 1); }
       await wait(90); alive();
     }
@@ -245,7 +245,7 @@ export function mountHoldem(root, ctx) {
       T?.react(ci, e.kind === 'bet' ? 'raise' : e.kind);
       if (e.kind === 'fold') { T?.foldHole(ci); seatEl(e.seat).querySelector('.he-hole').innerHTML = ''; }
     } else {
-      if (e.kind === 'fold') $('.he-mycards').classList.add('mucked');
+      if (e.kind === 'fold') { $('.he-mycards').classList.add('mucked'); T?.muckMine?.(); }
     }
     T?.setPot(eng.pot(), eng.state.bb);
     render();

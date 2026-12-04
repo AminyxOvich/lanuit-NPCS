@@ -14,7 +14,7 @@ import { openOverlay, isOverlayOpen } from './ui/overlay.js';
 import { mountExhibitPanel } from './ui/exhibitPanel.js';
 import { mountTouchControls, isTouchDevice } from './ui/touchControls.js';
 import { mountQuiz } from './features/quiz/index.js';
-import { mountCasino } from './features/casino/index.js';
+import { mountCasinoWing } from './features/casino/index.js';
 import { mountFactCheck } from './features/factcheck/index.js';
 import { mountMascot } from './features/mascot/index.js';
 import { getActiveAnomaly, checkAnomaly } from './features/anomalies/index.js';
@@ -69,11 +69,15 @@ interactions.onInteract('portal', ({ eraId, locked }) => {
   enterEra(eraId);
 });
 interactions.onInteract('return', () => goHub());
-// Chrono's hologram on the hub plinth: pressing E makes the guide talk (shown in the mascot bubble).
+// Chrono's hologram (hub plinth, or the guide in a gallery): pressing E makes him talk (shown in the mascot bubble).
+// mood 'force': the player asked, so the line shows even when the mascot's chatter is muted.
 interactions.onInteract('mascot', () => {
   const s = gameStore.getSnapshot();
+  if (s.currentRoom === 'gallery') {
+    return bus.emit(EVENTS.MASCOT_SAY, { text: `I'm right here with you in ${getEra(s.currentEra).label}. Aim at an exhibit and press E to read it. The knowledge check is at the far end of the hall.`, mood: 'force' });
+  }
   const open = s.unlockedEras.map((id) => getEra(id).label).join(', ');
-  bus.emit(EVENTS.MASCOT_SAY, { text: `I'm Chrono, a hologram sent back from 2046. Open eras: ${open}. Portals are north, the casino is east, Info ou Intox is west.`, mood: 'happy' });
+  bus.emit(EVENTS.MASCOT_SAY, { text: `I'm Chrono, a hologram sent back from 2046. Open eras: ${open}. Portals are north, the casino is east, Info ou Intox is west.`, mood: 'force' });
 });
 
 function openExhibit(exhibitId, eraId) {
@@ -103,12 +107,33 @@ interactions.onInteract('quiz', ({ eraId }) => {
   startQuiz(eraId);
 });
 
+// The casino is a room of the museum (east wing, built in this same scene by the casino module):
+// walk through its doors in the rotunda, walk back out through them. Seated at a table, the player
+// controller is paused so the mouse is free for the table; that unlock is not a pause.
+let casinoSeated = false;
+const casinoWing = mountCasinoWing({
+  scene, camera, renderer, uiRoot: document.body,
+  eraId: gameStore.getSnapshot().currentEra,
+  getCoins: () => gameStore.getSnapshot().coins,
+  onCasinoResult: (r) => bus.emit(EVENTS.CASINO_RESULT, r),
+  player: {
+    setEnabled(on) { casinoSeated = !on; player.setEnabled(on); interactions.setEnabled(on); },
+    lock: () => player.lock(),
+    setColliders: (list) => player.setColliders(list),
+  },
+  onExit: () => {
+    casinoSeated = false;
+    player.setColliders(museum.colliders());
+    player.teleport(9.4, 0, Math.PI / 2); // back in the rotunda, in front of the casino doors
+    const s = gameStore.getSnapshot();
+    bus.emit(EVENTS.ROOM_ENTERED, { eraId: s.currentEra, roomId: 'hub' });
+    // left the casino while still stuck on a failed quiz -> offer the choices again
+    if (s.failedQuiz[s.currentEra] && !s.unlockedEras.includes(CONTENT.eras[CONTENT.eras.findIndex((e) => e.id === s.currentEra) + 1]?.id)) bus.emit(EVENTS.FAILURE_CHOICES, { eraId: s.currentEra });
+  },
+});
 function openCasino() {
-  const eraId = gameStore.getSnapshot().currentEra;
-  openOverlay('casino', ({ root }) => mountCasino({
-    root, eraId, getCoins: () => gameStore.getSnapshot().coins,
-    onCasinoResult: (r) => bus.emit(EVENTS.CASINO_RESULT, r),
-  }), { title: 'Casino du temps' });
+  if (isOverlayOpen()) document.querySelector('.overlay-close')?.click(); // e.g. from the failure choices
+  casinoWing.enter(gameStore.getSnapshot().currentEra);
 }
 interactions.onInteract('casino', openCasino);
 
@@ -196,7 +221,7 @@ bus.on(EVENTS.OVERLAY_CLOSED, ({ name }) => {
 });
 
 player.controls.addEventListener('unlock', () => {
-  if (!isOverlayOpen()) hud.showStart(() => player.lock(), 'Resume');
+  if (!isOverlayOpen() && !casinoSeated) hud.showStart(() => player.lock(), 'Resume');
 });
 
 // ---------- boot ----------
@@ -204,6 +229,8 @@ await museum.buildHub(gameStore.getSnapshot().unlockedEras);
 player.setColliders(museum.colliders());
 const saved = gameStore.getSnapshot();
 if (saved.currentRoom === 'gallery') await enterEra(saved.currentEra); else goHub();
+// dev only: jump to any era/room with ?era=2&room=right or Alt+1..9 / Alt+H,R,L,K (stripped from the build)
+if (import.meta.env.DEV) await (await import('./dev/devJump.js')).installDevJump({ enterEra, goHub, player, gameStore });
 hud.showStart(() => player.lock());
 pollCommands();
 
@@ -215,8 +242,9 @@ renderer.setAnimationLoop(() => {
   interactions.update();
   museum.update(dt, clock.elapsedTime);
   museum.chronoLookAt(camera.position);
+  casinoWing.update();
   if ((nearbyTimer += dt) > 0.5) { nearbyTimer = 0; gameStore.setNearby(museum.nearbyExhibits(camera.position)); }
   renderer.render(scene, camera);
 });
 
-if (import.meta.env.DEV) Object.assign(window, { museum2046: { gameStore, bus, EVENTS, enterEra, goHub, player, camera } });
+if (import.meta.env.DEV) Object.assign(window, { museum2046: { gameStore, bus, EVENTS, enterEra, goHub, player, camera, casinoWing } });

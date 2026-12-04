@@ -335,7 +335,54 @@
 .casino-root.seated .vp-slot .card { width: 54px; height: 78px; }
 @keyframes seatIn { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .casino-root.seated .panel { animation: none; } }
-.casino-root.seated .hover-hint { display: none; } /* no "Play ..." label over the dealer while seated */
+
+/* ---------- playing at a 3D table: key bar + floating fact card ---------- */
+.casino-root.playing .dock, .casino-root.playing .hover-hint { display: none; }
+.casino-root .playbar {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6;
+  width: min(1100px, calc(100% - 24px)); padding: 10px 12px 12px;
+  background: color-mix(in srgb, var(--c-panel) 92%, transparent); color: var(--c-text);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 40%, transparent); border-radius: calc(var(--radius) + 6px);
+  box-shadow: var(--glow); backdrop-filter: blur(8px);
+}
+.casino-root .playbar.hidden { display: none; }
+.casino-root .pb-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; min-width: 0; }
+.casino-root .pb-title { font: 700 18px var(--font-display); color: var(--c-accent); white-space: nowrap; }
+.casino-root .pb-status { flex: 1; min-width: 0; font: 600 15px var(--font-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.casino-root .pb-status.good { color: #7dffb2; }
+.casino-root .pb-status.bad { color: #ff8a8a; }
+.casino-root .pb-status.turn { color: var(--c-accent); animation: pbPulse 1.2s ease-in-out infinite; }
+@keyframes pbPulse { 50% { opacity: .55; } }
+.casino-root .pb-side { display: flex; gap: 6px; }
+.casino-root .pb-keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.casino-root .pb-key {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 12px 6px 7px;
+  font: 600 14px var(--font-body); color: var(--c-text); background: var(--c-panel-2); cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent); border-radius: var(--radius);
+  transition: transform .08s, border-color .15s, opacity .15s;
+}
+.casino-root .pb-key:hover:not(:disabled) { border-color: var(--c-accent); transform: translateY(-1px); }
+.casino-root .pb-key:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.casino-root .pb-key.off { opacity: .38; cursor: default; }
+.casino-root .pb-key.active { border-color: var(--c-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-accent) 40%, transparent) inset; }
+.casino-root .pb-key .caps { display: inline-flex; gap: 3px; }
+.casino-root .pb-key kbd {
+  min-width: 26px; padding: 3px 6px; text-align: center; font: 700 12px ui-monospace, monospace;
+  color: var(--c-bg, #111); background: var(--c-accent); border-radius: 6px; box-shadow: 0 2px 0 rgba(0,0,0,.45);
+}
+.casino-root .fact-dock { position: absolute; right: 14px; top: 84px; z-index: 5; width: min(300px, 34vw); }
+.casino-root .fact-dock.hidden { display: none; }
+.casino-root .fact-dock .fact-card {
+  padding: 14px 16px; border-radius: calc(var(--radius) + 4px); background: color-mix(in srgb, var(--c-panel) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent); backdrop-filter: blur(6px); max-height: 52vh; overflow: auto;
+}
+.casino-root .fact-dock .fact-year { font-size: 28px; }
+@media (max-width: 760px) {
+  .casino-root .fact-dock { display: none; }
+  .casino-root .pb-key { min-height: 44px; padding: 6px 10px 6px 6px; font-size: 13px; }
+  .casino-root .pb-title { display: none; }
+}
+.casino-root.seated .hover-hint, .casino-root .hover-hint { display: none; } /* no "Play ..." label over the dealer while seated */
 
 /* ---------- Texas Hold'em (games/holdem.js) ---------- */
 .casino-root.seated .panel[data-game="poker"] { max-height: 56vh; }
@@ -451,3 +498,62 @@
   .casino-root .he-seat.bluffed .he-stamp { animation: none; opacity: 1; transform: translateY(-50%) rotate(-12deg); }
   .casino-root .he-banner.show { animation: none; opacity: 1; }
 }
+
+/* ---------- walking the floor: GTA-style prompts and tooltips ---------- */
+.casino-root .cz-prompt {
+  position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 8px; border-radius: 6px; background: rgba(8, 10, 16, .86); border: 1px solid rgba(255, 255, 255, .18);
+  color: #fff; font: 700 15px var(--font-display); white-space: pre; box-shadow: 0 6px 24px rgba(0, 0, 0, .5);
+}
+.casino-root .cz-prompt kbd, .casino-root .floor-help kbd {
+  display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 5px;
+  background: #fff; color: #111; font: 800 14px system-ui, sans-serif; box-shadow: 0 2px 0 rgba(0, 0, 0, .45);
+}
+.casino-root .cz-prompt::after {
+  content: ''; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%);
+  border: 7px solid transparent; border-bottom: 0; border-top-color: rgba(8, 10, 16, .86);
+}
+.casino-root .cz-tip {
+  position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; max-width: 300px;
+  padding: 6px 10px; border-radius: 6px; background: rgba(8, 10, 16, .9); border: 1px solid color-mix(in srgb, var(--c-accent) 50%, transparent);
+  color: #fff; font: 600 13px/1.35 system-ui, sans-serif; box-shadow: 0 4px 16px rgba(0, 0, 0, .5);
+}
+.casino-root .cz-tip b { color: var(--c-accent); }
+.casino-root .cz-tip kbd { padding: 0 5px; border-radius: 4px; background: #fff; color: #111; font: 800 12px system-ui, sans-serif; }
+.casino-root .floor-help {
+  display: flex; flex-basis: 100%; justify-content: center; gap: 16px; padding: 0 8px 2px; pointer-events: none;
+  color: rgba(255, 255, 255, .85); font: 600 12px system-ui, sans-serif; white-space: nowrap;
+}
+.casino-root .floor-help span { display: inline-flex; align-items: center; gap: 4px; }
+.casino-root .floor-help kbd { min-width: 20px; height: 20px; font-size: 11px; }
+.casino-root.playing .floor-help, .casino-root.panel-open .floor-help, .casino-root.playing .cz-prompt, .casino-root.panel-open .cz-prompt { display: none; }
+.casino-root:not(.playing) .cz-tip { display: none; }
+@media (max-width: 720px) { .casino-root .floor-help { display: none; } }
+.casino-root .coins .inplay { margin-left: 6px; font: 600 11px system-ui, sans-serif; color: var(--c-text); opacity: .75; white-space: nowrap; }
+.casino-root .cz-prompt .cz-face { font: 600 13px system-ui, sans-serif; font-style: normal; opacity: .85; margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; }
+.casino-root .cz-prompt .cz-face kbd { min-width: 22px; height: 22px; font-size: 12px; }
+.casino-root .cz-cross {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; z-index: 4;
+  background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); pointer-events: none; display: none;
+}
+.casino-root.fp-locked:not(.playing):not(.panel-open) .cz-cross { display: block; }
+.casino-root.fp-locked .dock { opacity: .35; }
+/* walking the floor: a slimmer dock so the room stays in view */
+.casino-root:not(.panel-open):not(.playing) .dock { padding: 6px 10px; gap: 8px; }
+.casino-root:not(.panel-open):not(.playing) .game-btn { flex-direction: row; min-width: 0; padding: 5px 9px; gap: 5px; }
+.casino-root:not(.panel-open):not(.playing) .era-switch button { padding: 3px 8px; }
+/* the game's options live on the table now (table3d/tablebar.js); the bar keeps the status line */
+.casino-root.playing .playbar .pb-keys { display: none; }
+
+/* ---------- wing mode: the casino UI floats over the museum's own canvas ---------- */
+.casino-wing-host { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+.casino-root.wing { background: transparent; pointer-events: none; }
+.casino-root.wing > * { pointer-events: auto; }
+.casino-root.wing > .casino-3d, .casino-root.wing > .cz-prompt, .casino-root.wing > .cz-tip, .casino-root.wing > .cz-cross,
+.casino-root.wing > .cz-toasts, .casino-root.wing > .bigwin, .casino-root.wing > .hover-hint { pointer-events: none; }
+.casino-root.wing.wing-away { display: none; }
+
+/* Wing mode: inside the casino room the museum's top bar and crosshair make room for the casino HUD */
+body.in-casino .hud-top,
+body.in-casino .crosshair,
+body.in-casino .mascot-bubble { display: none; }

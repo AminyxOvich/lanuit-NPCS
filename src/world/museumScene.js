@@ -32,7 +32,9 @@ import { triggerInteract } from './interactions.js';
 import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
 import { buildQuantumRoom } from './quantumRoom.js';
+import { createGuide, SPOTS_BY_KIND } from './guide.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
+import { buildEra2Wing, exhibitModel2 } from './era2.js';
 import { buildEra3Wing, exhibitModel3 } from './era3.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
@@ -507,7 +509,7 @@ function galleryStyle(era) {
       plaque: PARCHMENT, carpet: '#7a1424', nosing: gold(),
     };
     case 2: return {
-      kind: 'observatory', future: false, fog: [0x141a2a, 12, 55], bg: 0x05070d, light: 0xdfe8ff,
+      kind: 'observatory', future: false, fog: [0x0a0d16, 7, 36], bg: 0x04050a, light: 0xffd2a0, hemi: 0.42,
       floor: pbr('marbleTiles', { rx: 4, ry: 7.5, color: tint(t.floor, 0.2), roughness: 0.5 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint(t.wall, 0.6) }),
       ceil: null,
@@ -548,8 +550,9 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel3(exhibit.id);
-  if (model) { model.position.y = 1.45; g.add(model); }
+  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id);
+  // the model is what players aim at: make it clickable even if its parts were built noRaycast
+  if (model) { model.position.y = 1.45; model.traverse((o) => { if (Object.hasOwn(o, 'raycast')) delete o.raycast; }); g.add(model); }
   else {
     const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
     const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
@@ -592,9 +595,12 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style, doors) {
+function buildGalleryShell(group, colliders, era, style, doors, cam) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
-  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors });
+  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
+  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
+  // Legacy generic gallery. Era 2 now uses buildEra2Wing (era2.js), so the Quantum Room doorway below
+  // is dormant until quantumRoom.js is wired into that wing.
   const Q_DOOR = GZ - 10; // era 2: doorway to the Quantum Room (east wall, free bay)
   const gaps = style.kind === 'observatory' ? { east: [Q_DOOR] } : {};
   let extra = null;
@@ -700,7 +706,7 @@ async function galleryModel() {
   return m ? m.clone(true) : null;
 }
 
-async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly } = {}) {
+async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
@@ -712,7 +718,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    layout = buildGalleryShell(group, colliders, era, style, doors) || null;
+    layout = buildGalleryShell(group, colliders, era, style, doors, cam) || null;
   }
   galleryGround = layout?.ground || null;
 
@@ -807,10 +813,12 @@ export function createMuseum(scene) {
   const portalRenderer = createPortalRenderer({ scale: 0.6 });
   const hub = new THREE.Group(); hub.name = 'hub'; scene.add(hub);
   let chrono = null; // hub hologram (buildHubFixtures)
+  const guide = createGuide(scene, groundAt); // Chrono in the gallery, already in each room you enter (guide.js)
   const hubColliders = [], hubInteractables = [], hubPortals = new Map(), sideDoors = [];
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
   let galleryEra = null, galleryAnomalyId = null, prepping = null, galleryZones = [];
+  const galleryDoors = [];
   let currentEra = null, inGallery = false, firstHub = true;
   let walking = false, walkedOut = false, pendingLook = null, cooldown = 0;
   const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
@@ -827,6 +835,16 @@ export function createMuseum(scene) {
     ambience, narrator,
     getPose: () => ({ x: camPos.x, z: camPos.z, dirX: camDir.x, dirZ: camDir.z }),
     plan: () => {
+      if (camPos.x > 60) { // the casino wing (src/features/casino, built at x = 80)
+        const C = 80;
+        return { title: 'Casino du temps', bounds: [C - 11, -8, C + 11, 8], shapes: [
+          { kind: 'rect', x: C, z: -6.6, w: 5, d: 1.2, color: '#ffd166', label: 'Slots', lz: 1.6 },
+          { kind: 'rect', x: C - 6.2, z: -1.5, w: 3.4, d: 2.2, color: '#ff5c7a', label: 'Roulette', lz: 2 },
+          { kind: 'rect', x: C + 6.2, z: -1.5, w: 3.2, d: 2.2, color: '#7dffb2', label: 'Blackjack', lz: 2 },
+          { kind: 'circle', x: C, z: 2.6, r: 1.6 },
+          { kind: 'rect', x: C, z: 5.5, w: 2.3, d: 0.3, color: '#e8c766', label: 'Doors', lz: 1.2 },
+        ] };
+      }
       if (camPos.z > -30) {
         const shapes = [{ kind: 'circle', x: 0, z: 0, r: ROT_R }, { kind: 'dot', x: 0, z: 0, r: 5, color: '#e0a458' }];
         CONTENT.eras.forEach((e, i) => shapes.push({ kind: 'rect', x: PORTAL_X(i), z: -11.3, w: 2.6, d: 0.9, color: unlocked.includes(e.id) ? e.theme.accent : '#5a554c', label: String(e.index), lz: 1.8 }));
@@ -864,7 +882,7 @@ export function createMuseum(scene) {
   };
   window.addEventListener('pointerdown', firstGesture); window.addEventListener('keydown', firstGesture);
   function chamberAt(x, z) {
-    if (inGallery && currentEra === CONTENT.eras[1]?.id) return x > 8.4 ? 'quantum' : null;
+    // era 2 'quantum' chamber is off while the Quantum Room is not part of buildEra2Wing
     if (!inGallery || currentEra !== ERA1) return null;
     if (x > 8.4) return 'comet';
     if (x < -8.4 && z > GZ + 3) return 'particle';
@@ -903,11 +921,14 @@ export function createMuseum(scene) {
   async function buildGalleryFor(eraId, anomaly) {
     if (gallery) { scene.remove(gallery); disposeTree(gallery); }
     if (galleryDoor) doors.remove(galleryDoor);
+    for (const d of galleryDoors.splice(0)) doors.remove(d); // doors and sensors the last wing registered
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
+    const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style; galleryZones = built.layout?.zones || [];
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
+    guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);
     galleryLights.forEach((l, i) => {
       l.color.set(built.style.light);
       const at = built.layout?.lights?.[i];
@@ -1059,6 +1080,7 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
+      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30);
       for (const w of animated.wave) w(time);
       for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
       for (const f of animated.flicker) {

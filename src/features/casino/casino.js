@@ -13,6 +13,15 @@ import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
 import { mountHoldem } from './games/holdem.js';
 import { setCardDeck } from './games/cards.js';
+import { createBlackjack3D } from './table3d/blackjack3d.js';
+import { createRoulette3D } from './table3d/roulette3d.js';
+import { createSlots3D } from './table3d/slots3d.js';
+import { createPoker3D } from './table3d/poker3d.js';
+
+// Playable 3D tables (used whenever WebGL works); the 2D panels stay as the fallback.
+// Poker (Texas Hold'em vs the regulars): the engine is games/holdem.js, played at the 3D table through table3d/poker3d.js.
+const GAMES3D = { slots: createSlots3D, roulette: createRoulette3D, blackjack: createBlackjack3D, poker: createPoker3D };
+const FLOOR_KEYS = { 1: 'slots', 2: 'roulette', 3: 'blackjack', 4: 'poker' };
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
 const deckReady = {}; // deck -> true once the image loaded (falls back to CSS cards otherwise)
@@ -47,7 +56,7 @@ const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh
  */
 export function createCasino(o) {
   const container = o.container;
-  const maxEra = o.era || 1; // skins up to the player's current era can be previewed
+  let maxEra = o.era || 1; // skins up to the player's current era can be previewed
   let era = maxEra;
   let active = null;
   let roundCount = 0;
@@ -73,7 +82,7 @@ export function createCasino(o) {
       <div class="era-badge"><small></small><b></b></div>
       <div class="goal"><div class="goal-text"></div></div>
       <div class="wallet">
-        <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b></div>
+        <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b><small class="inplay hidden"></small></div>
         <div class="session" title="Tokens won or lost this visit"><span>SESSION</span><b>0</b></div>
         <div class="session xp hidden" title="Experience earned at the casino this visit"><span>XP</span><b>0</b></div>
         <button class="icon-btn practice-off hidden" data-act="practice-off" title="Leave the practice table">Practice ✕</button>
@@ -81,10 +90,14 @@ export function createCasino(o) {
       </div>
     </header>
     <nav class="dock">
+      <div class="floor-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Shift</kbd> run</span><span>click: look with the mouse (<kbd>Esc</kbd> frees it)</span><span><kbd>E</kbd> sit</span><span><kbd>F</kbd> face the table</span><span><kbd>1</kbd>–<kbd>4</kbd> go to a table</span></div>
       <div class="games">${Object.entries(GAMES).map(([id, g]) => `<button class="game-btn" data-game="${id}"><span>${g.icon}</span>${g.name}</button>`).join('')}</div>
       <div class="era-switch">${ERA_IDS.map((id) => `<button data-era="${id}" title="${ERAS[id].name}">${ERAS[id].years}</button>`).join('')}</div>
     </nav>
     <div class="hover-hint hidden"></div>
+    <div class="cz-prompt hidden"><kbd>E</kbd><span></span><i class="cz-face"><kbd>F</kbd> face the table</i></div>
+    <div class="cz-cross"></div>
+    <div class="cz-tip hidden"></div>
     <section class="panel hidden" role="dialog" aria-modal="true">
       <div class="panel-head">
         <h2></h2>
@@ -104,6 +117,19 @@ export function createCasino(o) {
         </aside>
       </div>
     </section>
+    <section class="playbar hidden" aria-live="polite">
+      <div class="pb-head">
+        <b class="pb-title"></b>
+        <span class="pb-status"></span>
+        <div class="pb-side">
+          <button class="pb-key" data-act="recenter" title="Put the table back in the middle of the view (Q)"><span class="caps"><kbd>Q</kbd></span>Recenter</button>
+          <button class="pb-key" data-act="facts" title="History facts (I)"><span class="caps"><kbd>I</kbd></span>Facts</button>
+          <button class="pb-key" data-act="close" title="Stand up and go back to the casino floor"><span class="caps"><kbd>Esc</kbd></span>Stand up</button>
+        </div>
+      </div>
+      <div class="pb-keys"></div>
+    </section>
+    <div class="fact-dock hidden"></div>
     <div class="cz-toasts"></div>
     <div class="bigwin hidden"><div class="bw-text"></div></div>
     <div class="modal hidden"></div>`;
@@ -113,12 +139,35 @@ export function createCasino(o) {
   let room = null;
   try {
     room = new CasinoRoom($('.casino-3d'), {
+      host: o.host || null, // museum wing mode (see index.js mountCasinoWing)
+      onExit: () => { closeGame(); root.classList.add('wing-away'); o.onExit?.(); },
       onSelect: (station, opts) => open(station, opts),
       onHover: (station, theme) => {
         const hint = $('.hover-hint');
         if (!station) return hint.classList.add('hidden');
-        hint.textContent = `Play ${theme ? THEME_NAMES[theme] : GAMES[station].name}`;
+        hint.textContent = `Play ${theme ? THEME_NAMES[theme] : station === 'poker' ? 'Texas Hold\u2019em' : GAMES[station].name} · or press ${Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === station)}`;
         hint.classList.remove('hidden');
+      },
+      // walking the floor: a "press E" prompt floats over the table you face or point at
+      onPrompt: (p) => {
+        const el = $('.cz-prompt');
+        if (!p || active || !$('.modal').classList.contains('hidden')) { el.classList.add('hidden'); prompt = null; return; }
+        prompt = p;
+        const name = p.theme ? THEME_NAMES[p.theme] : p.station === 'poker' ? 'Texas Hold\u2019em' : GAMES[p.station].name;
+        const key = Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === p.station);
+        el.querySelector('span').textContent = `Play ${name}`;
+        el.querySelector('.cz-face').classList.toggle('hidden', !!p.aimed);
+        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+        el.classList.remove('hidden');
+      },
+      // at a table: what the thing under the cursor does, next to the cursor
+      onBarAct: (id) => { if (!active?.three) return; sfx.unlock(); sfx.click?.(); active.api.act(id); ui.refresh(); },
+      onTip: (text, at) => {
+        const el = $('.cz-tip');
+        if (!text || !at) return el.classList.add('hidden');
+        el.innerHTML = text;
+        el.style.transform = `translate(${Math.round(at.x + 16)}px, ${Math.round(at.y + 18)}px)`;
+        el.classList.remove('hidden');
       },
     });
     if (import.meta.env?.DEV) window.casinoRoom = room; // debugging handle (dev only)
@@ -136,6 +185,7 @@ export function createCasino(o) {
     $('.panel .era-tag').textContent = `${e.years} skin`;
     $('.goal-text').innerHTML = `<b>${e.name}</b> · ${e.tagline}`;
     room?.setEra(era, e.deck ? deckUrl(e.deck) : null);
+    room?.tableBar.setEra({ accent: e.ui['--c-accent'] || '#ffd166' });
     setCardDeck(e.deck && deckReady[e.deck] ? deckUrl(e.deck) : null);
     if (e.deck && deckReady[e.deck] === undefined) {
       const forEra = era;
@@ -152,6 +202,10 @@ export function createCasino(o) {
   function syncHud() {
     if (destroyed) return;
     $('.coins b').textContent = economy.coins().toLocaleString();
+    // a running round holds its stake: say so, so the balance never seems to vanish
+    const held = economy.pending();
+    $('.coins .inplay').textContent = held ? `+${held.toLocaleString()} on the table` : '';
+    $('.coins .inplay').classList.toggle('hidden', !held);
     $('.coins').classList.toggle('practice', economy.practice);
     $('.coins').title = economy.practice ? 'Practice chips: not real tokens, no rewards' : 'Virtual tokens';
     $('.practice-off').classList.toggle('hidden', !economy.practice);
@@ -214,6 +268,7 @@ export function createCasino(o) {
   function handleInternal(type, detail) {
     if (destroyed) return;
     if (type === 'coins' || type === 'practice') syncHud();
+    if ((type === 'coins' || type === 'outcome' || type === 'practice') && active?.three) ui.refresh();
     if (type === 'practice') toast(detail.on ? `Practice table: ${detail.chips} play chips, nothing is won or lost for real` : 'Back to real tokens', 'good');
     if (type === 'outcome') {
       syncHud();
@@ -239,12 +294,57 @@ export function createCasino(o) {
     }
   }
 
+  const ui = {
+    status(text, kind = '') { const el = $('.pb-status'); el.textContent = text; el.className = `pb-status ${kind}`; },
+    refresh() {
+      if (!active?.three || !active.api) return;
+      room?.tableBar.set(active.api.controls()); // the same options as buttons on the table itself
+      $('.pb-keys').innerHTML = active.api.controls().filter((c) => !c.hidden).map((c) =>
+        `<button class="pb-key ${c.on ? '' : 'off'} ${c.active ? 'active' : ''}" data-ctl="${c.id}" ${c.on ? '' : 'disabled'}><span class="caps">${(c.caps || []).map((k) => `<kbd>${k}</kbd>`).join('')}</span>${c.label}</button>`).join('');
+      syncHud();
+    },
+  };
+  const currentDeck = () => { const e = getEra(era); return e.deck ? deckUrl(e.deck) : null; };
+
+  function open3D(id, opts) {
+    const create = GAMES3D[id];
+    if (!room || !create || root.classList.contains('no-webgl')) return false;
+    let api;
+    active = { id, three: true, api: null };
+    try {
+      api = create({ room, economy, sfx, ui, toast, celebrate, mount: root, deckUrl: currentDeck(), get era() { return getEra(era); } }, opts);
+    } catch (err) {
+      console.warn('[casino] 3D table failed, using the 2D panel', err);
+      active = null;
+      return false;
+    }
+    active.api = api;
+    room.setPlaying(id, api);
+    root.classList.add('playing');
+    $('.pb-title').textContent = `${GAMES[id].icon} ${api.title || GAMES[id].name}`;
+    $('.playbar').classList.remove('hidden');
+    $('.fact-dock').appendChild($('.fact-card'));
+    // the fact card shows for a few seconds when you sit down, then I brings it back
+    factsHidden = false;
+    $('.fact-dock').classList.remove('hidden');
+    clearTimeout(open3D._t);
+    open3D._t = setTimeout(() => { if (active?.three && !destroyed) { factsHidden = true; $('.fact-dock').classList.add('hidden'); } }, 9000);
+    showFact(id);
+    ui.refresh();
+    root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
+    emit('open', { game: id, mode: '3d' });
+    return true;
+  }
+  let factsHidden = false;
+  let prompt = null;
+
   function open(id, opts = {}) {
     const g = GAMES[id];
     if (!g || destroyed) return;
     sfx.unlock();
     if (active?.id === id && !opts.theme) return;
     closeGame();
+    if (open3D(id, opts)) return;
     $('.panel h2').innerHTML = `<span>${g.icon}</span> ${g.name}`;
     $('.panel').classList.remove('hidden');
     $('.panel').dataset.game = id;
@@ -264,6 +364,20 @@ export function createCasino(o) {
 
   function closeGame() {
     if (!active) return;
+    if (active.three) {
+      const id = active.id;
+      active.api?.destroy();
+      active = null;
+      room.setPlaying(null, null);
+      room.stand(id);
+      root.classList.remove('playing');
+      $('.playbar').classList.add('hidden');
+      $('.fact-dock').classList.add('hidden');
+      $('.panel-body').appendChild($('.fact-card'));
+      root.querySelectorAll('.game-btn').forEach((b) => b.classList.remove('active'));
+      syncHud();
+      return;
+    }
     active.api?.destroy();
     active = null;
     $('.panel').classList.add('hidden');
@@ -282,6 +396,7 @@ export function createCasino(o) {
   }
 
   function leave() {
+    if (o.host) return room?.exit(); // walk out to the museum
     if (o.onClose) o.onClose();
     else root.closest('.overlay')?.querySelector('.overlay-close')?.click();
   }
@@ -289,37 +404,94 @@ export function createCasino(o) {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.ctl && active?.three) { sfx.unlock(); active.api.act(b.dataset.ctl); return ui.refresh(); }
     if (b.dataset.game) return open(b.dataset.game);
     if (b.dataset.era) { sfx.click(); return setEra(+b.dataset.era); }
     switch (b.dataset.act) {
       case 'close': closeGame(); break;
       case 'fact': showFact(active?.id || 'casino'); break;
+      case 'recenter': room?.recenter(); break;
+      case 'facts': factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); break;
       case 'practice-off': if (!economy.stopPractice()) toast('Finish the current round first', 'bad'); syncHud(); break;
       case 'mute': sfx.setMuted(!sfx.muted); b.textContent = sfx.muted ? '🔇' : '🔊'; break;
     }
   });
   // Esc inside a game goes back to the casino floor instead of closing the whole casino.
+  // At a 3D table every action has a key (shown in the key bar); on the floor 1-4 go to a table.
   const onKey = (e) => {
-    if (e.key !== 'Escape') return;
-    if (!$('.modal').classList.contains('hidden')) { $('.modal').classList.add('hidden'); e.stopImmediatePropagation(); return; }
-    if (active) { closeGame(); e.stopImmediatePropagation(); }
+    if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (o.host && !room?.inside) return; // wing mode: only while you are in the casino
+    if (e.target?.closest?.('input, textarea, select')) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape') {
+      if (!$('.modal').classList.contains('hidden')) { $('.modal').classList.add('hidden'); stop(); return; }
+      if (active) { closeGame(); stop(); }
+      return;
+    }
+    if (!$('.modal').classList.contains('hidden')) return;
+    // digits by physical key, so they work on AZERTY keyboards too (no Shift needed)
+    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '')?.[1];
+    const key = digit ?? (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    if (!active) {
+      if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); return; }
+      // walking, exactly like the museum rooms (physical keys: WASD on QWERTY = ZQSD on AZERTY)
+      if (WALK_CODES.has(e.code)) { if (o.host) return; stop(); room?.walkKey(e.code, true); return; } // wing: the museum walks
+      if (e.code === 'KeyE' && prompt) { stop(); open(prompt.station, prompt.theme ? { theme: prompt.theme } : {}); return; }
+      if (e.code === 'KeyF') { stop(); room?.recenter(); }
+      return;
+    }
+    if (key === 'q') { stop(); room?.recenter(); return; }
+    if (!active.three) return;
+    if (key === 'i') { stop(); factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); return; }
+    if (key === 'm') { stop(); $('[data-act="mute"]').click(); return; }
+    if (/^[0-9]$/.test(key) && active.api.onDigit) { stop(); active.api.onDigit(key); return; }
+    const ctl = active.api.controls().find((c) => c.keys?.includes(key));
+    if (!ctl) return;
+    stop();
+    if (e.repeat && !key.startsWith('Arrow')) return;
+    sfx.unlock();
+    if (ctl.on) active.api.act(ctl.id);
+    ui.refresh();
   };
   window.addEventListener('keydown', onKey, true);
+  const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+  const onKeyUp = (e) => { if (!o.host && WALK_CODES.has(e.code)) room?.walkKey(e.code, false); };
+  const onBlur = () => room?.walker?.clearKeys();
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('blur', onBlur);
+  // the crosshair shows while the mouse is locked (click the room to lock it, Esc frees the cursor)
+  const onLock = () => root.classList.toggle('fp-locked', !!room?.walker?.locked);
+  document.addEventListener('pointerlockchange', onLock);
 
   applyEra();
   sfx.unlock();
   Object.values(ERAS).forEach((x) => x.id <= maxEra && x.deck && preloadDeck(x.deck, () => {}));
 
+  if (o.host) root.classList.add('wing', 'wing-away');
   return {
     open,
     close: closeGame,
     setEra,
     refresh: syncHud,
+    room,
+    /** Wing mode: walk in (the casino door in the rotunda). */
+    enter(eraIdx) {
+      if (!room || destroyed) return;
+      if (eraIdx) { maxEra = Math.max(maxEra, eraIdx); if (eraIdx !== era) { era = eraIdx; applyEra(); } }
+      root.classList.remove('wing-away');
+      syncHud();
+      room.enter();
+    },
+    update() { room?.update(); },
+    get inside() { return !!room?.inside; },
     destroy() {
       if (destroyed) return;
       closeGame(); // games refund any open stake through report()
       destroyed = true;
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onLock);
       room?.dispose();
       root.remove();
     },

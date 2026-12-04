@@ -65,3 +65,4 @@ Planned sources (check each licence before use):
 - First Person Starter Kit / Bridge Horror House: MIT.
 - Kenney: CC0. Quaternius: per-pack licence (QAL or CC0).
 - The Grand Gallery: **no licence found**, so reference only; don't copy its code or assets.
+| Milky Way night-sky photo (`public/assets/textures/era2/milky-way.webp`) | world: era 2016-2025 curved hall ceiling | unknown (supplied by the integration lead) | to confirm | **to confirm before release** |

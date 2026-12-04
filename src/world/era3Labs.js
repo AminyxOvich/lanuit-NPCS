@@ -100,8 +100,9 @@ function chatTexture() {
   } };
 }
 
-/** Holographic assistant on a dais. Panels open and the chat runs when `prox.level()` rises. */
-export function holoAssistant(prox) {
+/** Holographic assistant on a dais. Panels open and the chat runs when `prox.level()` rises.
+ *  With { guide: true } the head and chat are left to the roaming guide (era3Guide.js). */
+export function holoAssistant(prox, { guide = false } = {}) {
   const g = new THREE.Group();
   const dais = cylAt(g, 1.9, 2.0, 0.22, std(0x121a1c, { metalness: 0.7, roughness: 0.3 }), 0, 0.11, 0, 48);
   void dais;
@@ -151,6 +152,7 @@ export function holoAssistant(prox) {
   // a "finger" ring that taps the panels
   const tap = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.05, 24), basic(0xffffff, { transparent: true, side: THREE.DoubleSide, depthWrite: false })); g.add(tap);
   const cyan = new THREE.PointLight(0x6af2d0, 10, 7, 1.6); cyan.position.set(0, 2.4, 0.6); g.add(cyan);
+  if (guide) { head.visible = false; for (const b of bars) b.visible = false; } // the roaming guide (era3Guide.js) is the head
 
   let lv = 0;
   g.userData.tick = (t, dt = 0.016) => {
@@ -169,8 +171,8 @@ export function holoAssistant(prox) {
       p.m.material.opacity = 0.35 + 0.5 * lv + (active ? 0.15 : 0);
       p.m.scale.setScalar(0.7 + 0.3 * lv + (active ? 0.06 : 0));
     }
-    chatMesh.material.opacity = lv; chatMesh.visible = lv > 0.03;
-    chat.tick(t, lv);
+    chatMesh.material.opacity = lv; chatMesh.visible = !guide && lv > 0.03;
+    if (!guide) chat.tick(t, lv);
     const talking = lv > 0.5 && ((t % 3.2) < 2.2) && Math.floor(t / 3.2) % 2 === 1;
     bars.forEach((b, i) => { b.scale.y = talking ? 0.3 + Math.abs(Math.sin(t * 14 + i * 1.7)) * 1.4 : 0.15 + 0.1 * Math.sin(t * 2 + i); });
     // tap ring: goes to the active panel and ripples
@@ -567,3 +569,77 @@ export function lipidNanoparticle(r = 0.6) {
 }
 
 export { satellite };
+
+// ---------- futuristic floor ----------
+/**
+ * Polished dark floor panels with lit seams and a faint hex micro-pattern.
+ * Returns a material sized for a w x d floor (one panel ≈ 1.5 m).
+ */
+export function futureFloor(w, d, { tone = '#0b1215', seam = '#4fe0a8' } = {}) {
+  const S = 512;
+  const draw = (lit) => (c) => {
+    c.fillStyle = lit ? '#000' : tone; c.fillRect(0, 0, S, S);
+    if (!lit) { // panel shading + hex micro-pattern
+      for (const [x, y] of [[0, 0], [S / 2, 0], [0, S / 2], [S / 2, S / 2]]) {
+        const gr = c.createLinearGradient(x, y, x + S / 2, y + S / 2); gr.addColorStop(0, 'rgba(255,255,255,0.05)'); gr.addColorStop(1, 'rgba(0,0,0,0.12)');
+        c.fillStyle = gr; c.fillRect(x, y, S / 2, S / 2);
+      }
+      c.strokeStyle = 'rgba(160,220,210,0.06)'; c.lineWidth = 1;
+      const s = 9, hx = s * Math.sqrt(3);
+      for (let y = 0; y < S + s; y += s * 1.5) for (let x = 0; x < S + hx; x += hx) {
+        const ox = x + ((Math.round(y / (s * 1.5)) % 2) ? hx / 2 : 0);
+        c.beginPath(); for (let k = 0; k <= 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; c.lineTo(ox + Math.cos(a) * s, y + Math.sin(a) * s); } c.stroke();
+      }
+      c.fillStyle = '#05080a';
+      for (const v of [0, S / 2]) { c.fillRect(v - 3, 0, 6, S); c.fillRect(0, v - 3, S, 6); }
+      c.fillRect(S - 3, 0, 3, S); c.fillRect(0, S - 3, S, 3);
+    }
+    c.fillStyle = lit ? seam : 'rgba(79,224,168,0.5)';
+    for (const v of [0, S / 2]) { c.fillRect(v - 1, 0, 2, S); c.fillRect(0, v - 1, S, 2); }
+    if (lit) for (const [x, y] of [[S / 4, S / 4], [3 * S / 4, 3 * S / 4]]) { c.fillRect(x - 10, y - 1, 20, 2); c.fillRect(x - 1, y - 10, 2, 20); }
+  };
+  const map = canvasTexture(S, S, draw(false)), glow = canvasTexture(S, S, draw(true));
+  glow.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, glow]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w / 3, d / 3); t.anisotropy = 8; }
+  return new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.16, metalness: 0.55, envMapIntensity: 1.2 });
+}
+
+/** A floor line with light pulses running along it (towards +y of the plane). */
+export function flowLine(len, width = 0.07, color = '#4fe0a8') {
+  const tex = canvasTexture(16, 256, (c, W, H) => {
+    c.fillStyle = 'rgba(79,224,168,0.35)'; c.fillRect(0, 0, W, H);
+    const gr = c.createLinearGradient(0, 0, 0, H * 0.4); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, color);
+    c.fillStyle = gr; c.fillRect(0, 0, W, H * 0.4); c.fillStyle = '#eafff8'; c.fillRect(0, H * 0.4, W, 6);
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, len / 3);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  m.userData.tick = (t) => { tex.offset.y = -t * 0.45; };
+  return m;
+}
+
+/**
+ * Footstep rings: soft circles that spread on the floor where the player walks.
+ * cam: { pos } (eye position, updated every frame). floorY(x, z) gives the floor height.
+ */
+export function footRipples(cam, floorY, inside) {
+  const g = new THREE.Group(), rings = [];
+  for (let i = 0; i < 4; i++) {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.33, 40), basic(MINT, { transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    r.rotation.x = -Math.PI / 2; r.visible = false; g.add(r); rings.push({ r, age: 9 });
+  }
+  const last = new THREE.Vector3(1e9, 0, 0); let next = 0;
+  g.userData.tick = (t, dt = 0.016) => {
+    const p = cam.pos;
+    if (inside(p.x, p.z) && Math.hypot(p.x - last.x, p.z - last.z) > 0.9) {
+      last.copy(p); const k = rings[next]; next = (next + 1) % rings.length;
+      k.age = 0; k.r.position.set(p.x, floorY(p.x, p.z) + 0.012, p.z); k.r.visible = true;
+    }
+    for (const k of rings) {
+      if (!k.r.visible) continue;
+      k.age += dt; const a = k.age / 1.4;
+      if (a >= 1) { k.r.visible = false; continue; }
+      k.r.scale.setScalar(1 + a * 3.5); k.r.material.opacity = 0.55 * (1 - a);
+    }
+  };
+  return g;
+}

@@ -25,7 +25,6 @@ export function narrationScripts(eras) {
   const eraIntro = (era) => {
     let t = `Welcome, sir, to ${spoken(era.label)}: ${era.title}. ${era.id === era1?.id ? 'Chapter one, the instrument makers: the decade we learned to see the invisible. ' : ''}${era.summary}`;
     if (era.id === era1?.id) t += ' To your right lies the Comet Room. Up the stairs on your left, the Particle Room and the Listening Room. Take your time.';
-    if (era.id === eras[1]?.id) t += ' At the far end, on your right, a door opens onto the Quantum Room.';
     if (!era.verified) t += ' A word of caution, sir: everything in this gallery is an imagined scenario, not fact.';
     return t;
   };
