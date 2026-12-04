@@ -29,6 +29,7 @@ import { palm, bookshelf, framedArt, drawOldMap, drawStarChart, globeOnStand, or
 import { triggerInteract } from './interactions.js';
 import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
+import { buildEra1Wing, exhibitModel } from './era1.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
 const GZ = -60; // gallery sits far from the hub; portals make it feel adjacent
@@ -119,10 +120,13 @@ function steps(group, { x0, x1, zFront, to, rising, mat, nosing }) {
     if (nosing) add(group, noRaycast(boxMat(w, 0.03, 0.05, nosing)), cx, h, zs + rising * 0.02);
   }
 }
+let galleryGround = null; // extra floor heights from the current gallery layout (era-1 raised rooms)
 /** Ground height for the steps/landings (used by the player controller). */
 function groundAt(x, z) {
   const stepH = (d) => (d < 0 ? 0 : Math.min(DAIS, (Math.floor(d / 0.4) + 1) * (DAIS / 3)));
   if (z > -30) return Math.abs(x) < 9.3 && z < -8.6 ? stepH(-8.6 - z) : 0;
+  const g = galleryGround?.(x, z);
+  if (g != null) return g;
   return Math.abs(x) < 7.8 && z > GZ + 11.7 ? stepH(z - (GZ + 11.7)) : 0;
 }
 
@@ -483,7 +487,7 @@ function galleryStyle(era) {
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.55 });
   switch (era.index) {
     case 1: return {
-      kind: 'hall', future: false, fog: [0x3a2a1a, 10, 48], bg: 0x120c08, light: 0xffd6a0,
+      kind: 'hall', future: false, fog: [0x140d08, 7, 38], bg: 0x070504, light: 0xffc890, hemi: 0.45,
       floor: pbr('parquet', { rx: 4, ry: 7.5, roughness: 0.7 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint('#c9a77a', 0.7) }),
       ceil: new THREE.MeshStandardMaterial({ map: cofferTexture(8, 15), roughness: 0.8 }),
@@ -531,9 +535,13 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
-  const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
-  obj.position.y = 1.55; obj.userData.spin = anomaly ? 2.5 : 0.7; g.add(obj);
+  const model = anomaly ? null : exhibitModel(exhibit.id);
+  if (model) { model.position.y = 1.45; g.add(model); }
+  else {
+    const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
+    const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
+    obj.position.y = 1.55; obj.userData.spin = anomaly ? 2.5 : 0.7; g.add(obj);
+  }
   const halo = glowSprite(color, 1.6, 0.35); halo.position.y = 1.55; g.add(halo);
   const p = anomaly ? { bg: '#111319', fg: '#f4efe6', accent: '#00ffcc', year: '#00ffcc', sub: '#9aa3b5' } : style.plaque;
   const plaque = sign([[exhibit.year, 26, p.year], [exhibit.title, 30], [exhibit.short || '', 22, p.sub]], 1.6, 0.8, { bg: p.bg, fg: p.fg, accent: p.accent });
@@ -571,7 +579,8 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style) {
+function buildGalleryShell(group, colliders, era, style, doors) {
+  if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
     ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04 }
@@ -670,14 +679,15 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
   const style = galleryStyle(era);
   const accent = new THREE.Color(t.accent).getHex();
   const model = await galleryModel();
-  let slots = null;
+  let slots = null, layout = null;
   if (model) {
     const m = extractMarkers(model);
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    buildGalleryShell(group, colliders, era, style);
+    layout = buildGalleryShell(group, colliders, era, style, doors) || null;
   }
+  galleryGround = layout?.ground || null;
 
   const banner = sign([[`ERA ${era.index} · ${era.label}`, 40, t.accent], [era.title, 48], [era.verified ? 'Verified history' : 'SCENARIO — imagined future, not fact', 26, era.verified ? '#c9bfae' : '#ffb35c']], 6, 2.4, { accent: t.accent, bg: '#1c1712' });
   banner.position.set(0, 3.9, GZ - 14.7); group.add(banner);
@@ -688,15 +698,17 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     const shown = swapped ? { ...ex, year: '????', title: anomaly.title, short: 'something is wrong…' } : ex;
     const color = swapped ? 0x00ffcc : PALETTE[ex.color] || PALETTE.gold;
     const stand = exhibitStand(shown, color, style, { anomaly: swapped });
-    const pos = slots?.[i] || new THREE.Vector3(i % 2 ? 4.5 : -4.5, 0, GZ + 8 - i * 6);
-    stand.position.set(pos.x, 0, pos.z);
-    stand.rotation.y = pos.x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const slot = layout?.slot?.(ex.id, i) || null;
+    const pos = slots?.[i] || (slot ? new THREE.Vector3(slot.x, slot.y || 0, slot.z) : new THREE.Vector3(i % 2 ? 4.5 : -4.5, 0, GZ + 8 - i * 6));
+    stand.position.set(pos.x, pos.y || 0, pos.z);
+    stand.rotation.y = slot ? slot.rotY : pos.x < 0 ? Math.PI / 2 : -Math.PI / 2;
     const interact = swapped
       ? { type: 'anomaly', anomalyId: anomaly.id, eraId, label: 'Inspect (something is off)' }
       : { type: 'exhibit', exhibitId: ex.id, eraId, label: `Read: ${ex.title}` };
     stand.userData.interact = interact;
     group.add(stand); interactables.push(stand);
-    if (!style.future) {
+    if (slot) collide(colliders, pos.x, pos.z, 0.75);
+    else if (!style.future) {
       const side = pos.x < 0 ? 1 : -1, pts = [];
       for (let k = 0; k <= 3; k++) { const a = -Math.PI / 2 + (k / 3) * Math.PI; pts.push([pos.x + side * Math.cos(a) * 1.3, pos.z + Math.sin(a) * 1.3]); }
       group.add(ropeLine(pts));
@@ -705,13 +717,14 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     if (!slots) {
       const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' });
       const e = easel(tex);
-      e.position.set(-pos.x * 1.05, 0, pos.z); e.rotation.y = pos.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+      const ep = slot?.easel || { x: -pos.x * 1.05, z: pos.z, rotY: pos.x < 0 ? -Math.PI / 2 : Math.PI / 2 };
+      e.position.set(ep.x, 0, ep.z); e.rotation.y = ep.rotY;
       e.userData.interact = interact; group.add(e);
-      collide(colliders, -pos.x * 1.05, pos.z, 0.6);
+      collide(colliders, ep.x, ep.z, 0.6);
     }
     const spot = new THREE.SpotLight(style.light, 28, 9, 0.55, 0.6, 1.6);
-    spot.position.set(pos.x * 0.35, 5.6, pos.z);
-    spot.target.position.set(pos.x, 1.2, pos.z);
+    if (slot) { spot.position.set(pos.x, (pos.y || 0) + 4.2, pos.z + 0.8); spot.target.position.set(pos.x, (pos.y || 0) + 1.3, pos.z); }
+    else { spot.position.set(pos.x * 0.35, 5.6, pos.z); spot.target.position.set(pos.x, 1.2, pos.z); }
     group.add(spot, spot.target);
   });
 
@@ -734,7 +747,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
   surface.position.set(0, DAIS + 1.525, Z_G); surface.rotation.y = Math.PI; surface.userData.interact = backInteract; group.add(surface);
   const fx = doorParticles(0xffd890, 2.2, 3.0, 50); fx.position.set(0, DAIS, Z_G - 0.3); fx.rotation.y = Math.PI; group.add(fx);
 
-  return { era, style, door, surface };
+  return { era, style, door, surface, layout };
 }
 
 // ---------- public API ----------
@@ -744,7 +757,7 @@ export function createMuseum(scene) {
   scene.fog = new THREE.Fog(HUB_ATMOS.fog[0], HUB_ATMOS.fog[1], HUB_ATMOS.fog[2]);
   scene.environment = warmEnvironment();
   scene.environmentIntensity = 0.55;
-  scene.add(new THREE.HemisphereLight(0xfff1dc, 0x3a3026, 1.25));
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x3a3026, 1.25); scene.add(hemi);
   const sun = new THREE.PointLight(0xffe6c0, 160, 40, 1.6); sun.position.set(0, 13, 0); scene.add(sun);
   for (const x of [-5, 5]) { const l = new THREE.PointLight(0xffd9a0, 22, 12); l.position.set(x, 4, -8.5); scene.add(l); }
   const galleryLights = [0, 1, 2].map((i) => { const l = new THREE.PointLight(0xffffff, 40, 20); l.position.set(0, 5, GZ + 10 - i * 10); scene.add(l); return l; });
@@ -779,6 +792,7 @@ export function createMuseum(scene) {
   function setAtmosphere(st) {
     scene.fog.color.set(st.fog[0]); scene.fog.near = st.fog[1]; scene.fog.far = st.fog[2];
     scene.background.set(st.bg);
+    hemi.intensity = st.hemi ?? 1.25;
   }
 
   createMinimap({
@@ -843,7 +857,11 @@ export function createMuseum(scene) {
     const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
-    galleryLights.forEach((l) => l.color.set(built.style.light));
+    galleryLights.forEach((l, i) => {
+      l.color.set(built.style.light);
+      const at = built.layout?.lights?.[i];
+      if (at) { l.position.set(...at); l.intensity = 30; l.distance = 14; } else { l.position.set(0, 5, GZ + 10 - i * 10); l.intensity = 40; l.distance = 20; }
+    });
     scene.add(gallery);
     collectAnimated();
     return built;
