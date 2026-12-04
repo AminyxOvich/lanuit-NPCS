@@ -23,16 +23,20 @@ import {
 import { doubleDoor, createDoorController } from './doors.js';
 import { createAmbience } from './ambience.js';
 import { createMinimap, createVeil } from './minimap.js';
+import { createNarrator } from './narrator.js';
+import { narrationScripts } from './narration.js';
 import { portalSurface, createPortalRenderer } from './portals.js';
 import { casinoFacade, pressFacade, eraDoorDressing, doorParticles } from './facades.js';
 import { palm, bookshelf, framedArt, drawOldMap, drawStarChart, globeOnStand, orrery, holoScreen, serverRack, drone, crystal, console3d, crate, artefactCase, drape } from './furnish.js';
 import { triggerInteract } from './interactions.js';
 import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
+import { buildQuantumRoom } from './quantumRoom.js';
 import { createGuide, SPOTS_BY_KIND } from './guide.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
 import { buildEra2Wing, exhibitModel2 } from './era2.js';
 import { buildEra3Wing, exhibitModel3 } from './era3.js';
+import { buildEra4Wing, exhibitModel4 } from './era4.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
 const GZ = -60; // gallery sits far from the hub; portals make it feel adjacent
@@ -74,15 +78,23 @@ function wall(group, colliders, cx, cz, w, d, h, mat) {
   colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
   return m;
 }
-function room(group, colliders, { x0, x1, z0, z1, h, walls, floor, ceil }) {
+function room(group, colliders, { x0, x1, z0, z1, h, walls, floor, ceil, gaps = {}, gapW = 2.6 }) {
   const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, t = 0.4;
   const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floor);
   f.rotation.x = -Math.PI / 2; f.position.set(cx, 0, cz); group.add(f);
   if (ceil) { const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), ceil); c.rotation.x = Math.PI / 2; c.position.set(cx, h, cz); group.add(c); }
   wall(group, colliders, cx, z0, w, t, h, walls);
   wall(group, colliders, cx, z1, w, t, h, walls);
-  wall(group, colliders, x0, cz, t, d, h, walls);
-  wall(group, colliders, x1, cz, t, d, h, walls);
+  // side walls, with doorways (gaps.west / gaps.east = list of z centres) and a lintel above each
+  for (const [x, list] of [[x0, gaps.west || []], [x1, gaps.east || []]]) {
+    let a = z0;
+    for (const gz of [...list].sort((p, q) => p - q)) {
+      const b = gz - gapW / 2; if (b > a) wall(group, colliders, x, (a + b) / 2, t, b - a, h, walls);
+      const l = boxMat(t, h - 3.6, gapW, walls); l.position.set(x, 3.6 + (h - 3.6) / 2, gz); group.add(l);
+      a = gz + gapW / 2;
+    }
+    if (z1 > a) wall(group, colliders, x, (a + z1) / 2, t, z1 - a, h, walls);
+  }
 }
 function placeProp(group, name, x, y, z, { rotY = 0, scale = 1 } = {}) {
   const p = prop(name);
@@ -490,7 +502,7 @@ function galleryStyle(era) {
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.55 });
   switch (era.index) {
     case 1: return {
-      kind: 'hall', future: false, fog: [0x140d08, 7, 38], bg: 0x070504, light: 0xffc890, hemi: 0.45,
+      kind: 'hall', future: false, fog: [0x100a06, 6, 34], bg: 0x050302, light: 0xffc890, hemi: 0.28,
       floor: pbr('parquet', { rx: 4, ry: 7.5, roughness: 0.7 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint('#c9a77a', 0.7) }),
       ceil: new THREE.MeshStandardMaterial({ map: cofferTexture(8, 15), roughness: 0.8 }),
@@ -517,7 +529,8 @@ function galleryStyle(era) {
       plaque: { bg: '#0d1514', fg: '#e6f1ee', accent: t.accent, year: '#4fe0a8', sub: '#9db3ad' },
     };
     default: return {
-      kind: 'station', future: true, fog: [0x0c0818, 12, 50], bg: 0x05030c, light: 0xe6d8ff,
+      // the Crossing: a calm violet observatory over space, four story rooms and the twin gates (see era4.js)
+      kind: 'station', future: true, fog: [0x0c0818, 16, 64], bg: 0x05030c, light: 0xe6d8ff, hemi: 0.65,
       floor: pbr('terrazzo', { rx: 4, ry: 7.5, color: 0x4a3f66, roughness: 0.3 }),
       walls: new THREE.MeshStandardMaterial({ color: 0x1c1830, metalness: 0.6, roughness: 0.35 }),
       ceil: new THREE.MeshStandardMaterial({ color: 0x0d0b18, roughness: 0.6 }),
@@ -539,7 +552,7 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id);
+  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id) || exhibitModel4(exhibit.id);
   // the model is what players aim at: make it clickable even if its parts were built noRaycast
   if (model) { model.position.y = 1.45; model.traverse((o) => { if (Object.hasOwn(o, 'raycast')) delete o.raycast; }); g.add(model); }
   else {
@@ -584,14 +597,20 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style, doors, cam) {
+function buildGalleryShell(group, colliders, era, style, doors, cam, teleport) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
-  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
+  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors, cam });
   if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
-  room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
+  if (style.kind === 'station') return buildEra4Wing(group, colliders, { GZ, style, steps, doors, cam, teleport });
+  // Legacy generic gallery. Era 2 now uses buildEra2Wing (era2.js), so the Quantum Room doorway below
+  // is dormant until quantumRoom.js is wired into that wing.
+  const Q_DOOR = GZ - 10; // era 2: doorway to the Quantum Room (east wall, free bay)
+  const gaps = style.kind === 'observatory' ? { east: [Q_DOOR] } : {};
+  let extra = null;
+  room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil, gaps });
   roomTrim(group, GAL_BOX, style.future
-    ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04 }
-    : { lowMat: style.low, topMat: style.trim, lowH: style.lowH });
+    ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04, gaps }
+    : { lowMat: style.low, topMat: style.trim, lowH: style.lowH, gaps });
   const accent = new THREE.Color(era.theme.accent).getHex();
   steps(group, { x0: -7.8, x1: 7.8, zFront: GZ + 11.7, to: GZ + 14.8, rising: 1, mat: style.future ? style.stone : style.trim, nosing: style.nosing });
 
@@ -629,9 +648,18 @@ function buildGalleryShell(group, colliders, era, style, doors, cam) {
     add(group, orrery(), 0, 0, GZ - 8.2); collide(colliders, 0, GZ - 8.2, 0.65);
     for (const z of [GZ + 9, GZ + 4, GZ - 3]) add(group, pendant(6.5, { color: 0xeaf0ff, size: 0.2 }), 0, 11, z);
     for (const z of BAYS) for (const x of [-7.75, 7.75]) {
+      if (x > 0 && z === Q_DOOR) continue; // doorway bay
       add(group, sconce({ color: 0xdfe8ff }), x, 3.3, z, faceIn(x));
       add(group, framedArt(2.0, 1.3, drawStarChart, 0xb8893a), x - Math.sign(x) * 0.03, 1.9, z, faceIn(x));
     }
+    // THE QUANTUM ROOM behind an observatory door
+    const { group: qd, door: qdoor } = doubleDoor(2.5, 3.4, { theme: 'observatory' });
+    qd.position.set(7.9, 0, Q_DOOR); qd.rotation.y = -Math.PI / 2; group.add(qd);
+    doors.add(qdoor, qd, { allow: true });
+    const qsign = sign([['THE QUANTUM ROOM →', 34, '#c8bfff']], 2.6, 0.42, { bg: '#0c0a1e', accent: '#9a8cff', height: 84 });
+    qsign.position.set(7.77, 4.0, Q_DOOR); qsign.rotation.y = -Math.PI / 2; qsign.raycast = () => {}; group.add(qsign);
+    const q = buildQuantumRoom(group, colliders, { doorZ: Q_DOOR });
+    extra = { lights: [q.light] };
     for (const x of [-6.2, 6.2]) { add(group, globeOnStand(), x, 0, GZ - 11.6); collide(colliders, x, GZ - 11.6, 0.3); }
   } else if (style.kind === 'lab') {
     for (const z of [GZ + 9, GZ + 3, GZ - 3, GZ - 9]) {
@@ -671,6 +699,7 @@ function buildGalleryShell(group, colliders, era, style, doors, cam) {
   const benchMats = style.future ? { seat: style.stone, legs: style.stone, edge: glow(accent) } : { seat: style.stone, legs: style.trim };
   bench(group, colliders, 0, GZ + 7.5, Math.PI / 2, benchMats);
   bench(group, colliders, 0, GZ - 4, Math.PI / 2, benchMats);
+  return extra;
 }
 
 let galleryModelPromise = null; // the HEAD check for era-gallery.glb runs once
@@ -680,7 +709,7 @@ async function galleryModel() {
   return m ? m.clone(true) : null;
 }
 
-async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam } = {}) {
+async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam, teleport } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
@@ -692,7 +721,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    layout = buildGalleryShell(group, colliders, era, style, doors, cam) || null;
+    layout = buildGalleryShell(group, colliders, era, style, doors, cam, teleport) || null;
   }
   galleryGround = layout?.ground || null;
 
@@ -783,6 +812,7 @@ export function createMuseum(scene) {
   const doors = createDoorController();
   const veil = createVeil();
   const ambience = createAmbience({ bus, EVENTS });
+  const narrator = createNarrator({ onSpeaking: (on) => ambience.duckForVoice(on) });
   const portalRenderer = createPortalRenderer({ scale: 0.6 });
   const hub = new THREE.Group(); hub.name = 'hub'; scene.add(hub);
   let chrono = null; // hub hologram (buildHubFixtures)
@@ -790,13 +820,20 @@ export function createMuseum(scene) {
   const hubColliders = [], hubInteractables = [], hubPortals = new Map(), sideDoors = [];
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
-  let galleryEra = null, galleryAnomalyId = null, prepping = null;
+  let galleryEra = null, galleryAnomalyId = null, prepping = null, galleryZones = [];
   const galleryDoors = [];
   let currentEra = null, inGallery = false, firstHub = true;
   let walking = false, walkedOut = false, pendingLook = null, cooldown = 0;
   const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+  /** Move the player inside a wing (era 4's twin gates). yaw: 0 faces -z, PI faces +z. */
+  function teleport(x, z, yaw) {
+    if (!mainCam) return;
+    mainCam.position.x = x; mainCam.position.z = z;
+    euler.setFromQuaternion(mainCam.quaternion, 'YXZ'); euler.y = yaw; mainCam.quaternion.setFromEuler(euler);
+    camPos.set(x, camPos.y, z); prevPos.copy(camPos);
+  }
 
   function setAtmosphere(st) {
     scene.fog.color.set(st.fog[0]); scene.fog.near = st.fog[1]; scene.fog.far = st.fog[2];
@@ -805,7 +842,7 @@ export function createMuseum(scene) {
   }
 
   createMinimap({
-    ambience,
+    ambience, narrator,
     getPose: () => ({ x: camPos.x, z: camPos.z, dirX: camDir.x, dirZ: camDir.z }),
     plan: () => {
       if (camPos.x > 60) { // the casino wing (src/features/casino, built at x = 80)
@@ -844,12 +881,41 @@ export function createMuseum(scene) {
     pendingLook = null;
   }
 
-  bus.on(EVENTS.ROOM_ENTERED, ({ roomId }) => {
+  // ----- the museum guide (voice + subtitles) -----
+  const SCRIPT = narrationScripts(CONTENT.eras);
+  const ERA1 = CONTENT.eras[0]?.id, ERA4 = CONTENT.eras[3]?.id;
+  let heardChambers = new Set(), chamberNow = null, welcomed = false;
+  const hubWelcome = SCRIPT.hub;
+  const firstGesture = () => {
+    window.removeEventListener('pointerdown', firstGesture); window.removeEventListener('keydown', firstGesture);
+    if (!welcomed && !inGallery) { welcomed = true; setTimeout(() => narrator.say(hubWelcome), 900); }
+  };
+  window.addEventListener('pointerdown', firstGesture); window.addEventListener('keydown', firstGesture);
+  function chamberAt(x, z) {
+    // era 2 'quantum' chamber is off while the Quantum Room is not part of buildEra2Wing
+    if (inGallery && currentEra === ERA4) { // era 4: the four story rooms, then the twin gates
+      if (x > 12.8) return z > GZ + 2 ? 'star' : 'healing';
+      if (x < -12.8) return z > GZ + 2 ? 'moon' : 'vault';
+      if (Math.abs(x) < 7.5 && z < GZ - 6) return 'crossing';
+      return null;
+    }
+    if (!inGallery || currentEra !== ERA1) return null;
+    if (x > 8.4) return 'comet';
+    if (x < -8.4 && z > GZ + 3) return 'particle';
+    if (x < -8.4 && z < GZ + 1) return 'listening';
+    return null;
+  }
+
+  bus.on(EVENTS.ROOM_ENTERED, ({ roomId, eraId }) => {
     if (roomId === 'gallery') {
       Object.assign(GALLERY.spawn, GALLERY_SPAWN0);
       applyPendingLook();
+      heardChambers = new Set(); chamberNow = null; welcomed = true;
+      const era = getEra(eraId || currentEra);
+      if (era) narrator.say(SCRIPT.eras[era.id]);
       return;
     }
+    if (inGallery) narrator.stop();
     setAtmosphere(HUB_ATMOS);
     if (inGallery && !firstHub && !walkedOut) veil.flash('Museum 2046', 'The Rotunda');
     applyPendingLook();
@@ -875,14 +941,14 @@ export function createMuseum(scene) {
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
     const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
-    galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir, get camera() { return mainCam; } }, teleport });
+    galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style; galleryZones = built.layout?.zones || [];
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
     guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);
     galleryLights.forEach((l, i) => {
       l.color.set(built.style.light);
       const at = built.layout?.lights?.[i];
-      if (at) { l.position.set(...at); l.intensity = 30; l.distance = 14; } else { l.position.set(0, 5, GZ + 10 - i * 10); l.intensity = 40; l.distance = 20; }
+      if (at) { l.position.set(at[0], at[1], at[2]); l.intensity = at[3] ?? 30; l.distance = at[4] ?? 14; } else { l.position.set(0, 5, GZ + 10 - i * 10); l.intensity = 40; l.distance = 20; }
     });
     scene.add(gallery);
     collectAnimated();
@@ -957,7 +1023,7 @@ export function createMuseum(scene) {
       if (nearest && nearest.surface.visible && galleryEra === nearest.eraId && !prepping) active = nearest;
       if (active && renderer && inView(active.surface)) {
         offset.set(-active.x, 0, Z_G - Z_H);
-        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepGallery, atmos: galleryStyleNow, hide: [...hidden, hub] });
+        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepGallery, atmos: galleryStyleNow, hide: [...hidden, hub], show: [gallery] });
         const u = active.surface.material.uniforms; u.tView.value = tex; u.uHasView.value = 1; u.uRes.value.copy(portalRenderer.size);
       }
     } else if (exitSurface && galleryDoor) {
@@ -967,7 +1033,7 @@ export function createMuseum(scene) {
       if (p) p.door.hold = true;
       if (p && exitSurface.visible && renderer && inView(exitSurface)) {
         offset.set(p.x, 0, Z_H - Z_G);
-        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepHub, atmos: HUB_ATMOS, hide: [...hidden, gallery] });
+        const tex = portalRenderer.render(renderer, scene, mainCam, { offset, plane: keepHub, atmos: HUB_ATMOS, hide: [...hidden, gallery], show: [hub] });
         const u = exitSurface.material.uniforms; u.tView.value = tex; u.uHasView.value = 1; u.uRes.value.copy(portalRenderer.size);
       }
     }
@@ -1030,7 +1096,7 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
-      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30);
+      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30 && galleryStyleNow?.kind !== 'labs'); // era 3 has its own guide, ECHO
       for (const w of animated.wave) w(time);
       for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
       for (const f of animated.flicker) {
@@ -1038,9 +1104,14 @@ export function createMuseum(scene) {
         f.scale.set(v, v, 1);
       }
       for (const o of animated.tick) o.userData.tick(time, dt);
+      // draw only the room you are in (no occlusion culling in WebGL); portals show the other side
+      hub.visible = !inGallery; if (gallery) gallery.visible = inGallery;
+      for (const zn of galleryZones) zn.group.visible = inGallery && (zn.inside(camPos.x, camPos.z) || Math.hypot(camPos.x - zn.x, camPos.z - zn.z) < 14);
       doors.update(dt, camPos);
       updateCrossing(dt);
       updatePortals(time);
+      const ch = chamberAt(camPos.x, camPos.z);
+      if (ch !== chamberNow) { chamberNow = ch; if (ch && !heardChambers.has(ch)) { heardChambers.add(ch); narrator.say(SCRIPT.chambers[ch]); } }
       prevPos.copy(camPos);
     },
     /** The hub hologram (Chrono): turn its head toward a point, e.g. the camera. */

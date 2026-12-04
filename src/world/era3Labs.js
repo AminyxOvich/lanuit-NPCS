@@ -136,13 +136,21 @@ export function holoAssistant(prox, { guide = false } = {}) {
   // touch panels in an arc facing +z
   const panels = [];
   const kinds = [panelChart, panelProtein, panelMap, panelCode, panelQubits];
+  const names = ['COMPUTE', 'PROTEIN FOLD', 'DRONE ROUTES', 'CODE', 'QUBITS'];
+  const PW = 1.15, PH = 0.8;
   kinds.forEach((fn, i) => {
-    const a = (i - 2) * 0.42;
+    const a = (i - 2) * 0.62;
     const pv = new THREE.Group(); pv.rotation.y = a; pv.position.y = 1.75; g.add(pv);
-    const tex = canvasTexture(256, 180, fn);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.56), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    const tex = canvasTexture(512, 360, (c) => { // drawn at 2x for sharp text, with a clear name bar
+      c.fillStyle = 'rgba(6,24,22,0.55)'; c.fillRect(0, 0, 512, 360);
+      c.save(); c.scale(2, 2); fn(c, 256, 150); c.restore();
+      c.fillStyle = 'rgba(79,224,168,0.9)'; c.fillRect(0, 300, 512, 60);
+      c.fillStyle = '#04140f'; c.font = '700 34px system-ui, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.fillText(names[i], 256, 342);
+      c.strokeStyle = '#bff7e2'; c.lineWidth = 6; c.strokeRect(3, 3, 506, 354);
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
     pv.add(m);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.8, 0.56)), new THREE.LineBasicMaterial({ color: MINT, transparent: true, opacity: 0.8 })); pv.add(edge);
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(PW, PH)), new THREE.LineBasicMaterial({ color: MINT, transparent: true, opacity: 0.8 })); pv.add(edge);
     panels.push({ pv, m, edge, a, i });
   });
   // the chat window, in front
@@ -163,12 +171,12 @@ export function holoAssistant(prox, { guide = false } = {}) {
     orbitR[0].rotation.z = t * 0.6; orbitR[1].rotation.z = -t * 0.45;
     cone.material.opacity = 0.08 + 0.1 * lv;
     for (const p of panels) {
-      const r = 0.9 + lv * 0.75;
+      const r = 0.95 + lv * 0.95;
       p.pv.children[0].position.z = r; p.edge.position.z = r;
       p.pv.position.y = 1.75 + Math.sin(t * 0.8 + p.i) * 0.04 + lv * (p.i % 2 ? 0.25 : -0.05);
       p.pv.rotation.y = p.a * (0.6 + lv * 0.5) + Math.sin(t * 0.2) * 0.05 * (1 - lv);
       const active = lv > 0.5 && Math.floor(t / 1.6) % panels.length === p.i;
-      p.m.material.opacity = 0.35 + 0.5 * lv + (active ? 0.15 : 0);
+      p.m.material.opacity = 0.35 + 0.4 * lv + (active ? 0.1 : 0); // stays a little see-through
       p.m.scale.setScalar(0.7 + 0.3 * lv + (active ? 0.06 : 0));
     }
     chatMesh.material.opacity = lv; chatMesh.visible = !guide && lv > 0.03;
@@ -176,7 +184,7 @@ export function holoAssistant(prox, { guide = false } = {}) {
     const talking = lv > 0.5 && ((t % 3.2) < 2.2) && Math.floor(t / 3.2) % 2 === 1;
     bars.forEach((b, i) => { b.scale.y = talking ? 0.3 + Math.abs(Math.sin(t * 14 + i * 1.7)) * 1.4 : 0.15 + 0.1 * Math.sin(t * 2 + i); });
     // tap ring: goes to the active panel and ripples
-    const k = Math.floor(t / 1.6) % panels.length, ph = (t % 1.6) / 1.6, p = panels[k], r = 0.9 + lv * 0.75;
+    const k = Math.floor(t / 1.6) % panels.length, ph = (t % 1.6) / 1.6, p = panels[k], r = 0.95 + lv * 0.95;
     tap.visible = lv > 0.5;
     tap.position.set(Math.sin(p.pv.rotation.y) * (r + 0.02), p.pv.position.y - 0.05, Math.cos(p.pv.rotation.y) * (r + 0.02));
     tap.rotation.y = p.pv.rotation.y; tap.scale.setScalar(1 + ph * 3); tap.material.opacity = 1 - ph;

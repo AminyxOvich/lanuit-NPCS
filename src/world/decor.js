@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { loadModel } from './assetLoader.js';
 
 const TEX_DIR = `${import.meta.env.BASE_URL}assets/models/textures/`;
-const TEXTURES = ['marble_01', 'marble_tiles', 'white_plaster_02', 'herringbone_parquet', 'terrazzo_tiles', 'concrete_wall_008'];
-const PROPS = ['fancy_picture_frame_01', 'chandelier_01', 'marble_bust_01', 'antique_ceramic_vase_01'];
+const TEXTURES = ['marble_01', 'marble_tiles', 'white_plaster_02', 'herringbone_parquet', 'terrazzo_tiles', 'concrete_wall_008', 'dark_rock'];
+const PROPS = ['fancy_picture_frame_01', 'chandelier_01', 'marble_bust_01', 'antique_ceramic_vase_01', 'nasa_rosetta', 'nasa_dawn', 'nasa_kepler'];
 
 const loader = new THREE.TextureLoader();
 const tex = {};     // `${name}_${diff|nor|rough}` -> Texture | null
@@ -44,7 +44,7 @@ export function preloadDecor() {
 // ---------- materials ----------
 const SETS = {
   marble: 'marble_01', marbleTiles: 'marble_tiles', plaster: 'white_plaster_02',
-  parquet: 'herringbone_parquet', terrazzo: 'terrazzo_tiles', concrete: 'concrete_wall_008',
+  parquet: 'herringbone_parquet', terrazzo: 'terrazzo_tiles', concrete: 'concrete_wall_008', rock: 'dark_rock',
 };
 
 function tiled(key, rx, ry) {
@@ -134,7 +134,7 @@ export function archway(w, h, depth, mat, keyMat = mat) {
 }
 
 /** Baseboard/wainscot and cornice bands just inside the walls of a box room. */
-export function roomTrim(group, { x0, x1, z0, z1, h }, { lowMat, topMat, lowH = 1.0, depth = 0.08 }) {
+export function roomTrim(group, { x0, x1, z0, z1, h }, { lowMat, topMat, lowH = 1.0, depth = 0.08, gaps = {}, gapW = 2.6 }) {
   const t = 0.2; // half wall thickness used by room()
   const ix0 = x0 + t, ix1 = x1 - t, iz0 = z0 + t, iz1 = z1 - t;
   const w = ix1 - ix0, d = iz1 - iz0;
@@ -144,8 +144,13 @@ export function roomTrim(group, { x0, x1, z0, z1, h }, { lowMat, topMat, lowH = 
     const add = (bw, bd, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(x, y, z); group.add(m); };
     add(w, dep, (ix0 + ix1) / 2, iz0 + dep / 2);
     add(w, dep, (ix0 + ix1) / 2, iz1 - dep / 2);
-    add(dep, d, ix0 + dep / 2, (iz0 + iz1) / 2);
-    add(dep, d, ix1 - dep / 2, (iz0 + iz1) / 2);
+    // side bands, split around doorways (gaps.west / gaps.east: z centres); the cornice stays whole
+    for (const [x, list] of [[ix0 + dep / 2, gaps.west || []], [ix1 - dep / 2, gaps.east || []]]) {
+      if (mat === topMat && y > 3.6) { add(dep, d, x, (iz0 + iz1) / 2); continue; }
+      let a = iz0;
+      for (const gz of [...list].sort((p, q) => p - q)) { const b = gz - gapW / 2; if (b > a) add(dep, b - a, x, (a + b) / 2); a = gz + gapW / 2; }
+      if (iz1 > a) add(dep, iz1 - a, x, (a + iz1) / 2);
+    }
   }
 }
 
@@ -176,4 +181,18 @@ export function ornateFrame(w, h) {
   f.scale.set(w / 0.54, h / 0.4, 2);
   f.position.z = -0.05;
   return f;
+}
+
+/**
+ * A preloaded NASA model (public domain, NASA 3D Resources), scaled so its largest side is `size`
+ * metres and centred on its origin. Returns null if the file is missing.
+ */
+export function nasaModel(name, size) {
+  const p = prop(name);
+  if (!p) return null;
+  const box = new THREE.Box3().setFromObject(p), dims = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const k = size / Math.max(dims.x, dims.y, dims.z, 1e-6);
+  const holder = new THREE.Group(); holder.userData.sharedAsset = true;
+  p.position.sub(c.multiplyScalar(1)); holder.add(p); holder.scale.setScalar(k);
+  return holder;
 }

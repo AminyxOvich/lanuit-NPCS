@@ -11,8 +11,11 @@
 import * as THREE from 'three';
 import { canvasTexture, glowSprite, noRaycast, torch, globeLamp, carpet, easel, posterTexture, nightSkyTexture, cofferTexture, bulbRing } from './fx.js';
 import { bookshelf, artefactCase, framedArt, drawOldMap, drawStarChart, globeOnStand } from './furnish.js';
-import { pbr, tint, column, gold } from './decor.js';
+import { pbr, tint, column, gold, nasaModel } from './decor.js';
 import { doubleDoor } from './doors.js';
+import { buildCometRoom } from './cometRoom.js';
+import { buildParticleRoom } from './particleRoom.js';
+import { buildListeningRoom } from './listeningRoom.js';
 
 const basic = (color, o = {}) => new THREE.MeshBasicMaterial({ color, toneMapped: false, ...o });
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
@@ -33,17 +36,19 @@ function label(text, w, h, { color = '#e8c766', bg = '#1a120b' } = {}) {
 }
 
 // ---------- the big models ----------
-function rock(size, detail = 2, seed = 1) {
+function rock(size, detail = 2, seed = 1, color = 0x8a8178) {
   const geo = new THREE.IcosahedronGeometry(size, detail), p = geo.attributes.position;
   // displace by position (not index) so faces sharing a corner stay joined
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const n = Math.sin(x * 4.1 + seed) * Math.cos(y * 3.7 - seed) + Math.sin(z * 5.3 + x * 2.1) * 0.6;
-    const k = 1 + 0.12 * n + 0.05 * Math.sin((x + y + z) * 11 + seed);
+    const crater = Math.max(0, Math.sin(x * 9 + seed) * Math.sin(z * 8 - seed) * Math.sin(y * 7)) ;
+    const k = 1 + 0.12 * n + 0.05 * Math.sin((x + y + z) * 11 + seed) - 0.06 * crater;
     p.setXYZ(i, x * k, y * k, z * k);
   }
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, std(0x4a443e, { roughness: 0.95, flatShading: true }));
+  const tex = pbr('rock', { rx: 3, ry: 2, color, roughness: 1, normalScale: 1.6 });
+  return new THREE.Mesh(geo, tex.map ? tex : std(color, { roughness: 0.95, flatShading: true }));
 }
 
 /** Rosetta-style probe: foil-wrapped body, two long solar wings, a dish. */
@@ -73,13 +78,13 @@ export function spacecraft(scale = 1) {
 /** Comet 67P-like two-lobed nucleus. */
 export function comet67P(scale = 1) {
   const g = new THREE.Group();
-  const a = rock(0.9, 3, 1); g.add(a);
-  const b = rock(0.62, 3, 7); b.position.set(0.95, 0.4, 0.1); g.add(b);
+  const a = rock(0.9, 4, 1); g.add(a);
+  const b = rock(0.62, 4, 7); b.position.set(0.95, 0.4, 0.1); g.add(b);
   g.scale.setScalar(scale);
   return g;
 }
 
-function philae() {
+export function philae() {
   const g = new THREE.Group();
   boxAt(g, 0.22, 0.14, 0.22, std(0xdedede, { metalness: 0.4 }), 0, 0.12, 0);
   for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2, leg = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 4), std(0x888888)); leg.position.set(Math.cos(a) * 0.1, 0.04, Math.sin(a) * 0.1); leg.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); g.add(leg); }
@@ -266,12 +271,18 @@ export function buildEra1Wing(group, colliders, kit) {
   }
   for (const x of [-4.6, 4.6]) put(group, framedArt(2.6, 1.6, drawOldMap), x, 3.0, GZ + 14.74, Math.PI);
   // room signs over the doorways
-  put(group, label('THE PARTICLE ROOM ↑', 2.6, 0.42), -7.77, 4.05, L1, Math.PI / 2);
-  put(group, label('THE LISTENING ROOM ↑', 2.6, 0.42), -7.77, 4.05, L2, Math.PI / 2);
-  put(group, label('THE COMET ROOM →', 2.6, 0.42), 7.77, 4.05, R_DOOR, -Math.PI / 2);
+  put(group, label('THE PARTICLE ROOM ↑ · to see the smallest', 2.6, 0.42), -7.77, 4.05, L1, Math.PI / 2);
+  put(group, label('THE LISTENING ROOM ↑ · to hear spacetime', 2.6, 0.42), -7.77, 4.05, L2, Math.PI / 2);
+  put(group, label('THE COMET ROOM → · to reach', 2.6, 0.42), 7.77, 4.05, R_DOOR, -Math.PI / 2);
+  // chapter banner hanging over the entrance (the story: every decade, a new sense)
+  const chapter = new THREE.Group();
+  const cb = label('CHAPTER I · THE INSTRUMENT MAKERS · to see the invisible', 5.6, 0.52, { color: '#e8c766', bg: '#140d08' }); chapter.add(cb);
+  const cbBack = cb.clone(); cbBack.rotation.y = Math.PI; chapter.add(cbBack);
+  for (const x of [-2.5, 2.5]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.45, 4), new THREE.MeshBasicMaterial({ color: 0x111111 })); c.position.set(x, 0.48, 0); chapter.add(c); }
+  put(group, chapter, 0, H - 0.72, GZ + 8.2);
 
   // ceiling: hanging probe, comet, chirp ribbon
-  const craft = spacecraft(0.9); put(group, craft, 0, 4.4, GZ + 6); craft.userData.spin = 0.05; cables(group, [-2.5, 2.5], H, 4.45, GZ + 6);
+  const craft = nasaModel('nasa_rosetta', 7.5) || spacecraft(0.9); put(group, noRaycast(craft), 0, 4.4, GZ + 6); craft.userData.spin = 0.05; cables(group, [-2.5, 2.5], H, 4.45, GZ + 6);
   const nucleus = comet67P(1.0); put(group, noRaycast(nucleus), -0.3, 4.0, GZ - 1.5); nucleus.userData.spin = 0.04; cables(group, [-0.3, 0.6], H, 4.6, GZ - 1.5);
   const ribbon = chirpRibbon(6, 0x8ad8ff); put(group, ribbon, 0, 4.7, GZ - 9); cables(group, [0], H, 4.7, GZ - 11.5); cables(group, [0], H, 4.7, GZ - 6.5);
   put(group, glowSprite(0x8ad8ff, 3, 0.25), 0, 4.7, GZ - 9);
@@ -283,42 +294,23 @@ export function buildEra1Wing(group, colliders, kit) {
   for (const z of [GZ + 10.5, GZ - 10.5]) for (const x of [-1.8, 1.8]) { put(group, globeLamp({ h: 2.6, globes: 3, color: 0xffd9a0 }), x, 0, z); colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }); }
   for (const x of [-6.2, 6.2]) { put(group, globeOnStand(), x, 0, GZ - 11.6); colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: GZ - 11.9, maxZ: GZ - 11.3 }); }
 
-  // --- THE COMET ROOM (right, through a swinging door) ---
-  const cr = { x0: 8.2, x1: 18, z0: GZ - 3, z1: GZ + 7 }, crH = 4.5, cx = (cr.x0 + cr.x1) / 2, cz = (cr.z0 + cr.z1) / 2;
-  const redWall = pbr('plaster', { rx: 3, ry: 1.5, color: tint('#5a1e14', 0.9) });
-  const crFloor = new THREE.Mesh(new THREE.PlaneGeometry(cr.x1 - cr.x0, cr.z1 - cr.z0), style.floor); crFloor.rotation.x = -Math.PI / 2; crFloor.position.set(cx, 0.002, cz); group.add(crFloor);
-  wall(cr.x1 + T / 2, cz, T, cr.z1 - cr.z0 + T, crH, redWall); wall(cx, cr.z0 - T / 2, cr.x1 - cr.x0 + T, T, crH, redWall); wall(cx, cr.z1 + T / 2, cr.x1 - cr.x0 + T, T, crH, redWall);
-  const shape = new THREE.Shape(); shape.moveTo(-4.9, -5); shape.lineTo(4.9, -5); shape.lineTo(4.9, 5); shape.lineTo(-4.9, 5); shape.lineTo(-4.9, -5);
-  const hole = new THREE.Path(); hole.absarc(0, 0, 4.7, 0, Math.PI * 2, true); shape.holes.push(hole);
-  const crCeil = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), std(0x2a160c, { side: THREE.DoubleSide })); crCeil.rotation.x = Math.PI / 2; crCeil.position.set(cx, crH, cz); group.add(crCeil);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(4.7, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: nightSkyTexture({ moon: true }), side: THREE.BackSide, toneMapped: false }));
-  dome.position.set(cx, crH, cz); dome.scale.y = 0.8; dome.raycast = () => {}; group.add(dome);
-  const domeRim = new THREE.Mesh(new THREE.TorusGeometry(4.7, 0.12, 8, 64), std(0x3a2414)); domeRim.rotation.x = Math.PI / 2; domeRim.position.set(cx, crH, cz); group.add(domeRim);
-  boxAt(group, 0.08, 1.2, cr.z1 - cr.z0, darkWood, cr.x1 - 0.04, 0.6, cz);
+  // --- THE COMET ROOM (right, through a swinging door): see cometRoom.js ---
   const { group: dg, door } = doubleDoor(DOOR_W - 0.1, 3.4, { theme: 'carved' });
   dg.position.set(7.9, 0, R_DOOR); dg.rotation.y = -Math.PI / 2; group.add(dg);
   doors.add(door, dg, { allow: true });
-  // centrepiece: comet on a rock plinth, Philae on it, the probe orbiting
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 0.7, 24), std(0x2a2220, { roughness: 0.9 })); plinth.position.set(cx + 0.6, 0.35, cz); group.add(plinth);
-  const big = comet67P(1.15); big.position.set(cx + 0.3, 1.75, cz); big.rotation.set(0.3, 0.6, 0.1); big.userData.spin = 0.06; group.add(noRaycast(big));
-  const ph = philae(); ph.scale.setScalar(2.2); ph.position.set(cx + 0.2, 2.75, cz + 0.2); group.add(noRaycast(ph));
-  const orbit = new THREE.Group(); orbit.position.set(cx + 0.6, 2.2, cz); orbit.userData.spin = 0.35;
-  const probe = spacecraft(0.35); probe.position.set(2.6, 0.5, 0); orbit.add(probe); group.add(orbit);
-  const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.01, 4, 96), basic(0xffe0a0, { transparent: true, opacity: 0.35 })); orbitRing.rotation.x = Math.PI / 2; orbitRing.position.set(cx + 0.6, 2.7, cz); group.add(orbitRing);
-  colliders.push({ minX: cx + 0.6 - 1.45, maxX: cx + 0.6 + 1.45, minZ: cz - 1.45, maxZ: cz + 1.45 });
-  for (const [x, z, r] of [[cr.x1 - 0.06, cz - 3, -Math.PI / 2], [cr.x1 - 0.06, cz + 3, -Math.PI / 2], [cx - 2.5, cr.z0 + 0.06, 0], [cx + 2.5, cr.z0 + 0.06, 0], [cx - 2.5, cr.z1 - 0.06, Math.PI], [cx + 2.5, cr.z1 - 0.06, Math.PI]]) put(group, torch(), x, 2.8, z, r);
-  put(group, framedArt(2.2, 1.4, drawStarChart, 0x8a6a2c), cr.x1 - 0.05, 2.1, cz, -Math.PI / 2);
-  [['knot', cx + 3.2, cr.z0 + 0.9], ['hourglass', cx + 3.2, cr.z1 - 0.9]].forEach(([k, x, z]) => {
-    const c = artefactCase(k, darkWood); put(group, c, x, 0, z); colliders.push({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 0.45, maxZ: z + 0.45 });
-  });
+  // each room's contents live in their own group so the museum can skip drawing rooms you can't see
+  const zoneGroup = () => { const g = new THREE.Group(); group.add(g); return g; };
+  const cometG = zoneGroup(), particleG = zoneGroup(), listeningG = zoneGroup();
+  const comet = buildCometRoom(cometG, colliders, { GZ, doorZ: R_DOOR });
 
   // --- raised rooms on the left (stairs up from the hall) ---
   const RISE = 1.2, STEP = 0.15, RUN = 0.4, NSTEP = Math.round(RISE / STEP), STAIR_END = -8 - NSTEP * RUN; // -11.2
   const slate = pbr('concrete', { rx: 3, ry: 1.5, color: tint('#3a4250', 0.85), normalScale: 0.5 });
   const raised = [];
   const runnerMat = std(0x6a0f18, { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  function raisedRoom({ z0, z1, doorZ, wallMat, title }) {
-    const x0 = -18, x1 = -8.2, rcx = (x0 + x1) / 2, rcz = (z0 + z1) / 2;
+  const CEIL = 7.5; // raised rooms are taller than the hall
+  function raisedRoom({ z0, z1, doorZ, wallMat }) {
+    const x0 = -26, x1 = -8.2, rcx = (x0 + x1) / 2, rcz = (z0 + z1) / 2;
     const block = std(0x2a1d14, { roughness: 0.7 });
     // platform: back part + two side parts around the stair well (with colliders)
     boxAt(group, STAIR_END - x0, RISE, z1 - z0, block, (x0 + STAIR_END) / 2, RISE / 2, rcz);
@@ -351,43 +343,18 @@ export function buildEra1Wing(group, colliders, kit) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, hTop - hBase, 8), brass); post.position.set(x, (hTop + hBase) / 2, zr); group.add(post);
       }
     }
-    // walls up to the hall's height
-    const wh = H - RISE;
+    // walls up to the room's own (taller) ceiling, plus a strip above the hall wall
+    const wh = CEIL - RISE;
     wall(x0 - T / 2, rcz, T, z1 - z0 + T, wh, wallMat, RISE); wall(rcx, z0 - T / 2, x1 - x0 + T, T, wh, wallMat, RISE); wall(rcx, z1 + T / 2, x1 - x0 + T, T, wh, wallMat, RISE);
-    const rc = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), std(0x14161c)); rc.rotation.x = Math.PI / 2; rc.position.set(rcx, H, rcz); group.add(rc);
-    put(group, label(title, 3.2, 0.5, { color: '#d9c38a' }), x0 + 0.06, RISE + 3.9, rcz, Math.PI / 2);
+    boxAt(group, 0.06, CEIL - H, z1 - z0, wallMat, -8.23, H + (CEIL - H) / 2, rcz);
+    const rc = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), std(0x0e1016)); rc.rotation.x = Math.PI / 2; rc.position.set(rcx, CEIL, rcz); group.add(rc);
     raised.push({ z0, z1, doorZ });
-    return { x0, x1, rcx, rcz, z0, z1 };
+    return { x0, x1, rcx, rcz, z0, z1, floorY: RISE, ceil: CEIL, doorZ, stairEnd: STAIR_END };
   }
 
-  // THE PARTICLE ROOM
-  const pr = raisedRoom({ z0: GZ + 3.2, z1: GZ + 12.8, doorZ: L1, wallMat: slate, title: 'THE PARTICLE ROOM' });
-  const det = detector(0.78); det.position.set(-15.6, RISE + 1.85, pr.rcz); group.add(det);
-  colliders.push({ minX: -17.6, maxX: -13.6, minZ: pr.rcz - 1.6, maxZ: pr.rcz + 1.6 });
-  for (const z of [pr.z0 + 0.06, pr.z1 - 0.06]) put(group, framedArt(1.8, 1.2, (c, W, H2) => {
-    c.fillStyle = '#05080c'; c.fillRect(0, 0, W, H2); const cxp = W / 2, cyp = H2 / 2;
-    c.strokeStyle = '#3a5a7a'; for (const r of [40, 80, 120]) { c.beginPath(); c.arc(cxp, cyp, r, 0, 7); c.stroke(); }
-    const cs = ['#ffd24a', '#4ad8ff', '#ff6a4a', '#9aff6a'];
-    for (let i = 0; i < 40; i++) { c.strokeStyle = cs[i % 4]; c.beginPath(); c.moveTo(cxp, cyp); const a = Math.random() * 7, r = 60 + Math.random() * 120; c.quadraticCurveTo(cxp + Math.cos(a + 0.4) * r * 0.5, cyp + Math.sin(a + 0.4) * r * 0.5, cxp + Math.cos(a) * r, cyp + Math.sin(a) * r); c.stroke(); }
-  }, 0x5a6470), -11.5, RISE + 2.1, z, z < pr.rcz ? 0 : Math.PI);
-  put(group, bulbRing(1.4, { color: 0xbfe4ff, n: 14 }), -14.5, H - 0.3, pr.rcz);
-
-  // THE LISTENING ROOM
-  const lr = raisedRoom({ z0: GZ - 8.8, z1: GZ + 0.8, doorZ: L2, wallMat: slate, title: 'THE LISTENING ROOM' });
-  const tubeMat = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.4, roughness: 0.3, transparent: true, opacity: 0.45 });
-  const cornerX = -16.9, cornerZ = lr.z0 + 1.1;
-  boxAt(group, 1.3, 1.6, 1.3, std(0xeef0f0, { roughness: 0.4 }), cornerX, RISE + 0.8, cornerZ);
-  const armX = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 7.0, 16), tubeMat); armX.rotation.z = Math.PI / 2; armX.position.set(cornerX + 3.5 + 0.65, RISE + 0.5, cornerZ); group.add(armX);
-  const armZ = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 7.6, 16), tubeMat); armZ.rotation.x = Math.PI / 2; armZ.position.set(cornerX, RISE + 0.5, cornerZ + 3.8 + 0.65); group.add(armZ);
-  const beamX = boxAt(group, 7.0, 0.02, 0.02, basic(0xff3030), cornerX + 4.15, RISE + 0.5, cornerZ);
-  const beamZ = boxAt(group, 0.02, 0.02, 7.6, basic(0xff3030), cornerX, RISE + 0.5, cornerZ + 4.45);
-  for (const [x, z] of [[cornerX + 7.8, cornerZ], [cornerX, cornerZ + 8.4]]) { boxAt(group, 0.7, 1.1, 0.7, std(0xeef0f0), x, RISE + 0.55, z); put(group, glowSprite(0xff4040, 0.8, 0.7), x, RISE + 0.6, z); }
-  beamX.userData.tick = (t) => { beamX.material.color.setRGB(1, 0.15 + 0.1 * Math.sin(t * 8), 0.15); beamZ.material.color.copy(beamX.material.color); };
-  colliders.push({ minX: cornerX - 0.7, maxX: cornerX + 8.2, minZ: cornerZ - 0.4, maxZ: cornerZ + 0.4 });
-  colliders.push({ minX: cornerX - 0.4, maxX: cornerX + 0.4, minZ: cornerZ - 0.7, maxZ: cornerZ + 8.8 });
-  const grid = spacetimeGrid(5.6, 5.0, 0x6ad0ff); grid.position.set(-13.6, RISE + 0.35, lr.rcz + 0.6); group.add(grid);
-  const bh = binary(); bh.position.set(-13.6, RISE + 3.1, lr.rcz + 0.6); group.add(bh);
-  put(group, glowSprite(0x6ad0ff, 5, 0.18), -13.6, RISE + 0.6, lr.rcz + 0.6);
+  // THE PARTICLE ROOM and THE LISTENING ROOM: see particleRoom.js / listeningRoom.js
+  const particle = buildParticleRoom(particleG, colliders, raisedRoom({ z0: GZ + 3.2, z1: GZ + 14, doorZ: L1, wallMat: slate }));
+  const listening = buildListeningRoom(listeningG, colliders, raisedRoom({ z0: GZ - 13, z1: GZ + 0.8, doorZ: L2, wallMat: slate }));
 
   // ground heights for the stairs and raised rooms
   const ground = (x, z) => {
@@ -402,14 +369,19 @@ export function buildEra1Wing(group, colliders, kit) {
 
   // where each exhibit stands (in its room) + an easel in the hall pointing the way
   const SLOTS = {
-    higgs: { x: -11.9, y: RISE, z: pr.z1 - 1.4, rotY: faceToward(-11.9, pr.z1 - 1.4, -9, L1), easel: { x: -6.4, z: L1 + 2.6, rotY: faceToward(-6.4, L1 + 2.6, 0, L1 + 1) } },
-    rosetta: { x: cx - 2.4, y: 0, z: cr.z1 - 1.4, rotY: faceToward(cx - 2.4, cr.z1 - 1.4, 8.5, R_DOOR), easel: { x: 6.4, z: R_DOOR - 2.6, rotY: faceToward(6.4, R_DOOR - 2.6, 0, R_DOOR - 1) } },
-    ligo: { x: -11.9, y: RISE, z: lr.z1 - 1.1, rotY: faceToward(-11.9, lr.z1 - 1.1, -9, L2), easel: { x: -6.4, z: L2 + 2.6, rotY: faceToward(-6.4, L2 + 2.6, 0, L2 + 1) } },
+    higgs: { ...particle.slot, easel: { x: -6.4, z: L1 + 2.6, rotY: faceToward(-6.4, L1 + 2.6, 0, L1 + 1) } },
+    rosetta: { ...comet.slot, easel: { x: 6.4, z: R_DOOR - 2.6, rotY: faceToward(6.4, R_DOOR - 2.6, 0, R_DOOR - 1) } },
+    ligo: { ...listening.slot, easel: { x: -6.4, z: L2 + 2.6, rotY: faceToward(-6.4, L2 + 2.6, 0, L2 + 1) } },
   };
   const spare = [{ x: -4.5, z: GZ + 8 }, { x: 4.5, z: GZ + 2 }, { x: -4.5, z: GZ - 4 }];
   return {
     slot(id, i) { return SLOTS[id] || { ...spare[i % 3], y: 0, rotY: spare[i % 3].x < 0 ? Math.PI / 2 : -Math.PI / 2 }; },
     ground,
-    lights: [[cx, 3.6, cz], [-14, 5.2, pr.rcz], [-13.5, 4.8, lr.rcz]],
+    lights: [comet.light, particle.light, listening.light],
+    zones: [
+      { group: cometG, x: 7.9, z: R_DOOR, inside: (x) => x > 8.2 },
+      { group: particleG, x: -8, z: L1, inside: (x, z) => x < -8.2 && z > GZ + 3 },
+      { group: listeningG, x: -8, z: L2, inside: (x, z) => x < -8.2 && z < GZ + 1 },
+    ],
   };
 }

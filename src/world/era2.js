@@ -18,6 +18,7 @@ import { canvasTexture, glowSprite, noRaycast, sconce, carpet, nightSkyTexture }
 import { bookshelf, framedArt, drawStarChart, globeOnStand, orrery, palm } from './furnish.js';
 import { pbr, tint, column, gold } from './decor.js';
 import { doubleDoor } from './doors.js';
+import { vrHeadset, createVR } from './era2VR.js';
 
 const basic = (color, o = {}) => new THREE.MeshBasicMaterial({ color, toneMapped: false, ...o });
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
@@ -736,6 +737,29 @@ export function buildEra2Wing(group, colliders, kit) {
   for (const z of [lr.z1 - 0.06]) for (const x of [-15.8, -14.2]) put(group, framedArt(1.1, 1.5, drawBotany, 0x8a6a2c), x, RISE + 2.4, z, Math.PI);
   for (const [x, z, inside] of [[-12.3, lr.rcz - 2.6, sprig()], [-16.4, lr.rcz + 0.2, dnaHelix(0.24, 0.05, { turns: 2, perTurn: 10, bead: 0.018 })], [-12.6, lr.rcz + 2.3, sprig()]]) {
     put(group, hangingJar(inside), x, RISE + 3.3, z); chains(group, [x], lr.vaultY(z - lr.rcz), RISE + 3.3, z);
+  }
+
+  // the VR headset on the first reading table on the right; IRIS names what you look at (era2VR.js)
+  if (kit.cam) {
+    const headset = put(group, vrHeadset(), 4.05, 0.815, GZ + 4.7, -0.25); headset.scale.setScalar(1.3);
+    const roomOf = (x, z) => (x > 8.1 ? 'right' : x < -8.1 && z > GZ + 3 && z < GZ + 13 ? 'left1' : x < -8.1 && z > GZ - 9 && z < GZ + 1 ? 'left2' : 'hall');
+    const spots = [
+      { room: 'hall', x: 0, y: 4.55, z: GZ + 6.5, r: 1.3, kind: 'ceiling piece', name: 'Gold hexagon mirrors', text: 'A nod to the James Webb Space Telescope. Its 6.5 metre mirror is made of 18 gold-coated hexagons. It launched on 25 December 2021.', source: 'science.nasa.gov/mission/webb' },
+      { room: 'hall', x: 0, y: 4.2, z: GZ - 2.5, r: 1.3, kind: 'instrument', name: 'Armillary sphere', text: 'Rings that model the great circles of the sky around the Earth. Astronomers in ancient Greece and China already used them.' },
+      ...[[-3.4, GZ - 9], [3.4, GZ - 9], [-3.4, GZ + 1], [3.4, GZ + 1]].map(([x, z]) => ({ room: 'hall', x, y: 4.1, z, r: 0.55, kind: 'instrument', name: 'Celestial globe', text: 'The stars drawn as if you were outside the sky looking in, so the constellations appear mirrored.' })),
+      ...[-4.2, 4.2].map((x) => ({ room: 'hall', x, y: 1.2, z: GZ - 7.5, r: 0.6, kind: 'telescope', name: 'Backyard telescope', text: 'Amateurs still make discoveries. In 2016 Víctor Buso, testing a camera on his rooftop in Argentina, caught a supernova in the first moments of its explosion.', source: 'nature.com (Bersten et al., 2018)' })),
+      ...[-5.6, 5.6].map((x) => ({ room: 'hall', x, y: 1.0, z: GZ + 10.2, r: 0.65, kind: 'model', name: 'Orrery', text: 'A clockwork model of the solar system. Since 2006 it has eight planets: astronomers moved Pluto to the dwarf planets.', source: 'iau.org' })),
+      { room: 'right', x: cx + 1.2, y: 2.2, z: cz - 0.4, r: 1.5, kind: 'telescope', name: 'Great refractor', text: 'A telescope with a lens instead of a mirror. The largest ever used for science, at Yerkes Observatory, has a lens 102 centimetres wide.', source: 'yerkesobservatory.org' },
+      { room: 'right', x: cx, y: crH + 2.4, z: cz, r: 1.8, kind: 'model', name: 'Planets on brass arms', text: 'Space probes of this era: Juno has orbited Jupiter since July 2016, and Cassini ended its mission by diving into Saturn in 2017.', source: 'nasa.gov' },
+      { room: 'right', x: cx - 2.4, y: 1.2, z: cr.z1 - 1.4, r: 0.55, kind: 'exhibit', name: 'Exhibit: the Webb telescope', text: 'Aim at the stand and press E to read its plaque.' },
+      { room: 'left1', x: -14.4, y: RISE + 3.0, z: dr.rcz, r: 1.1, kind: 'model', name: 'Black hole M87*', text: 'In April 2019 the Event Horizon Telescope showed the first image of a black hole: the shadow of M87*, about 6.5 billion times the mass of the Sun.', source: 'eventhorizontelescope.org' },
+      ...[dr.z0 + 1.2, dr.z1 - 1.2].map((z) => ({ room: 'left1', x: -16.8, y: RISE + 0.7, z, r: 0.6, kind: 'instrument', name: 'Radio dish', text: 'The Event Horizon Telescope linked radio dishes across the planet into one telescope the size of the Earth.', source: 'eventhorizontelescope.org' })),
+      { room: 'left1', x: -11.9, y: RISE + 1.2, z: dr.z1 - 1.4, r: 0.55, kind: 'exhibit', name: 'Exhibit: the black-hole image', text: 'Aim at the stand and press E to read its plaque.' },
+      { room: 'left2', x: -14.6, y: RISE + 2.4, z: lr.rcz, r: 1.0, kind: 'model', name: 'DNA', text: 'CRISPR-Cas9 lets scientists cut DNA at a chosen spot. Jennifer Doudna and Emmanuelle Charpentier won the 2020 Nobel Prize in Chemistry for it.', source: 'nobelprize.org/prizes/chemistry/2020' },
+      { room: 'left2', x: tx, y: RISE + 1.1, z: tz + 1.1, r: 0.35, kind: 'instrument', name: 'Microscope', text: 'Cryo-electron microscopy shows proteins in near-atomic detail. Its pioneers won the 2017 Nobel Prize in Chemistry.', source: 'nobelprize.org/prizes/chemistry/2017' },
+      { room: 'left2', x: -11.9, y: RISE + 1.2, z: lr.z1 - 1.1, r: 0.55, kind: 'exhibit', name: 'Exhibit: CRISPR', text: 'Aim at the stand and press E to read its plaque.' },
+    ];
+    group.add(createVR({ cam: kit.cam, prop: headset, spots, roomOf }));
   }
 
   // ground heights for the stairs and raised rooms

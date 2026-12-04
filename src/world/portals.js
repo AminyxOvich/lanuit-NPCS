@@ -98,7 +98,7 @@ export function createPortalRenderer({ scale = 0.6 } = {}) {
      * offset: Vector3 added to the main camera position; plane: THREE.Plane (keep side);
      * atmos: { fog:[color,near,far], bg }; hide: objects to hide during the pass.
      */
-    render(renderer, scene, mainCam, { offset, plane, atmos, hide = [] }) {
+    render(renderer, scene, mainCam, { offset, plane, atmos, hide = [], show = [] }) {
       renderer.getDrawingBufferSize(size);
       const w = Math.max(2, Math.floor(size.x * scale)), h = Math.max(2, Math.floor(size.y * scale));
       if (!rt) rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
@@ -112,10 +112,11 @@ export function createPortalRenderer({ scale = 0.6 } = {}) {
       const fogNear = fog?.near, fogFar = fog?.far;
       if (fog) savedFog.copy(fog.color);
       if (bgIsColor) savedBg.copy(scene.background);
-      const wasVisible = hide.map((o) => o.visible);
+      const wasVisible = hide.map((o) => o.visible), wasShown = show.map((o) => o.visible);
       try {
         if (atmos && fog) { fog.color.set(atmos.fog[0]); fog.near = atmos.fog[1]; fog.far = atmos.fog[2]; }
         if (atmos && bgIsColor) scene.background.set(atmos.bg);
+        show.forEach((o) => { o.visible = true; });
         hide.forEach((o) => { o.visible = false; });
         renderer.clippingPlanes = [plane];
         renderer.setRenderTarget(rt);
@@ -125,6 +126,7 @@ export function createPortalRenderer({ scale = 0.6 } = {}) {
         renderer.setRenderTarget(prevTarget);
         renderer.clippingPlanes = prevPlanes;
         hide.forEach((o, i) => { o.visible = wasVisible[i]; });
+        show.forEach((o, i) => { o.visible = wasShown[i]; });
         if (fog) { fog.color.copy(savedFog); fog.near = fogNear; fog.far = fogFar; }
         if (bgIsColor) scene.background.copy(savedBg);
       }

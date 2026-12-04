@@ -36,6 +36,8 @@ export function createInteractions(camera, scene) {
     if (!enabled || (e.code !== 'KeyE' && e.code !== 'Enter') || !focused) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const info = focused.userData.interact;
+    // World-owned interactions (room buttons, fact panels, models): { type: 'world', label, action }
+    if (info.type === 'world' && typeof info.action === 'function') { info.action(info, focused); return; }
     const fn = handlers.get(info.type);
     if (fn) fn(info, focused); else console.warn(`[interact] no handler for type "${info.type}"`);
   });
