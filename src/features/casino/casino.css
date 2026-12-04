@@ -381,6 +381,7 @@
   .casino-root .fact-dock { display: none; }
   .casino-root .pb-key { min-height: 44px; padding: 6px 10px 6px 6px; font-size: 13px; }
   .casino-root .pb-title { display: none; }
+}
 .casino-root.seated .hover-hint { display: none; } /* no "Play ..." label over the dealer while seated */
 
 /* ---------- Texas Hold'em (games/holdem.js) ---------- */
