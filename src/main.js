@@ -204,6 +204,8 @@ await museum.buildHub(gameStore.getSnapshot().unlockedEras);
 player.setColliders(museum.colliders());
 const saved = gameStore.getSnapshot();
 if (saved.currentRoom === 'gallery') await enterEra(saved.currentEra); else goHub();
+// dev only: jump to any era/room with ?era=2&room=right or Alt+1..9 / Alt+H,R,L,K (stripped from the build)
+if (import.meta.env.DEV) await (await import('./dev/devJump.js')).installDevJump({ enterEra, goHub, player, gameStore });
 hud.showStart(() => player.lock());
 pollCommands();
 
