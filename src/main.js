@@ -148,6 +148,7 @@ const COMMAND_HANDLERS = {
     if (!gameStore.getSnapshot().unlockedEras.includes(eraId)) return `${era.label} is still locked: it has to be earned in the game.`;
     enterEra(eraId); return `Taking you to ${era.label}.`;
   },
+  teleport_to_era: (args) => COMMAND_HANDLERS.go_to_era(args), // Person 4's MCP name, same rules
   go_to_hub: () => { goHub(); return 'Back to the hub.'; },
   open_exhibit: ({ exhibitId }) => {
     const era = CONTENT.eras.find((e) => e.exhibits.some((x) => x.id === exhibitId));
@@ -155,12 +156,14 @@ const COMMAND_HANDLERS = {
     if (!gameStore.getSnapshot().unlockedEras.includes(era.id)) return 'That exhibit is in an era you have not unlocked yet.';
     openExhibit(exhibitId, era.id); return null;
   },
-  mascot_say: ({ text }) => { bus.emit(EVENTS.MASCOT_SAY, { text: `(AI assistant) ${text}` }); return null; },
 };
+// Only navigation here. mascot_say / highlight_exhibit are taken by the mascot's own poller (Person 4),
+// so each reader asks the bridge for its own types and they never steal each other's commands.
+const COMMAND_TYPES = Object.keys(COMMAND_HANDLERS).join(',');
 let commandFailures = 0;
 async function pollCommands() {
   try {
-    const r = await fetch(`/api/commands?session=${encodeURIComponent(gameStore.getSnapshot().sessionId)}`, { cache: 'no-store' });
+    const r = await fetch(`/api/commands?session=${encodeURIComponent(gameStore.getSnapshot().sessionId)}&types=${COMMAND_TYPES}`, { cache: 'no-store' });
     if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('no bridge');
     commandFailures = 0;
     for (const cmd of (await r.json()).commands || []) {
