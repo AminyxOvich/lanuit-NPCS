@@ -359,12 +359,12 @@ function buildHubShell(group, colliders, accents) {
 
   // Era landing with steps along the north wall + carpet runners up to every door
   steps(group, { x0: -9.3, x1: 9.3, zFront: -8.6, to: -11.8, rising: -1, mat: mats.trim, nosing: gold() });
-  const tread = new THREE.MeshStandardMaterial({ color: 0x7a1424, roughness: 0.95 });
+  const tread = new THREE.MeshStandardMaterial({ color: 0x7a1424, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   CONTENT.eras.forEach((_, i) => {
     const x = PORTAL_X(i);
     for (let k = 1; k <= 3; k++) {
       const t = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.36), tread); t.rotation.x = -Math.PI / 2;
-      add(group, t, x, (DAIS / 3) * k + 0.012, -8.8 - 0.4 * (k - 1)); t.raycast = () => {};
+      add(group, t, x, (DAIS / 3) * k + 0.004, -8.8 - 0.4 * (k - 1)); t.raycast = () => {};
     }
     add(group, carpet(2.0, 1.75), x, DAIS, -10.3);
     add(group, noRaycast(archway(2.6, 4, 0.5, mats.stone, mats.trim)), x, DAIS - 0.05, -11.55);

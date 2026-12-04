@@ -316,6 +316,7 @@ export function buildEra1Wing(group, colliders, kit) {
   const RISE = 1.2, STEP = 0.15, RUN = 0.4, NSTEP = Math.round(RISE / STEP), STAIR_END = -8 - NSTEP * RUN; // -11.2
   const slate = pbr('concrete', { rx: 3, ry: 1.5, color: tint('#3a4250', 0.85), normalScale: 0.5 });
   const raised = [];
+  const runnerMat = std(0x6a0f18, { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   function raisedRoom({ z0, z1, doorZ, wallMat, title }) {
     const x0 = -18, x1 = -8.2, rcx = (x0 + x1) / 2, rcz = (z0 + z1) / 2;
     const block = std(0x2a1d14, { roughness: 0.7 });
@@ -325,16 +326,31 @@ export function buildEra1Wing(group, colliders, kit) {
       boxAt(group, -8 - STAIR_END, RISE, b - a, block, (STAIR_END - 8) / 2, RISE / 2, (a + b) / 2);
       colliders.push({ minX: STAIR_END, maxX: -8, minZ: a, maxZ: b });
     }
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), style.floor); top.rotation.x = -Math.PI / 2; top.position.set(rcx, RISE + 0.003, rcz); group.add(top);
+    // floor on top of the platform only (not over the stair well)
+    const floorPart = (ax, bx, az, bz) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az), style.floor); f.rotation.x = -Math.PI / 2; f.position.set((ax + bx) / 2, RISE + 0.003, (az + bz) / 2); group.add(f); };
+    floorPart(x0, STAIR_END, z0, z1);
+    floorPart(STAIR_END, x1, z0, doorZ - DOOR_W / 2);
+    floorPart(STAIR_END, x1, doorZ + DOOR_W / 2, z1);
+    const landingRug = carpet(2.0, 1.6, { color: '#6a0f18', border: '#a8823a' }); landingRug.rotation.z = Math.PI / 2; landingRug.position.set(STAIR_END - 1.0, RISE + 0.02, doorZ); group.add(landingRug);
     // stairs with gold nosing and a red runner
     for (let k = 1; k <= NSTEP; k++) {
       const xs = -8 - RUN * (k - 1), h = STEP * k;
       boxAt(group, Math.abs(STAIR_END - xs), h, DOOR_W, darkWood, (xs + STAIR_END) / 2, h / 2, doorZ);
       boxAt(group, 0.05, 0.03, DOOR_W, gold(), xs - 0.02, h, doorZ);
-      const tr = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 1.6), std(0x6a0f18, { roughness: 0.95 })); tr.rotation.x = -Math.PI / 2; tr.position.set(xs - RUN / 2, h + 0.01, doorZ); tr.raycast = () => {}; group.add(tr);
+      const tr = new THREE.Mesh(new THREE.PlaneGeometry(RUN - 0.04, 1.6), runnerMat); tr.rotation.x = -Math.PI / 2; tr.position.set(xs - RUN / 2, h + 0.004, doorZ); tr.raycast = () => {}; group.add(tr);
+      const riser = new THREE.Mesh(new THREE.PlaneGeometry(1.6, STEP - 0.01), runnerMat); riser.rotation.y = Math.PI / 2; riser.position.set(xs + 0.004, h - STEP / 2, doorZ); riser.raycast = () => {}; group.add(riser);
     }
-    const len = Math.hypot(NSTEP * RUN, RISE), ang = Math.atan2(RISE, NSTEP * RUN);
-    for (const s of [-1, 1]) { const rail = boxAt(group, len, 0.05, 0.05, gold(), (STAIR_END - 8) / 2, RISE / 2 + 0.95, doorZ + s * (DOOR_W / 2 - 0.08)); rail.rotation.z = -ang; }
+    // handrails on brass posts, following the slope and stopping at the landing
+    const brass = gold(), len = Math.hypot(NSTEP * RUN, RISE), ang = Math.atan2(RISE, NSTEP * RUN), railH = 0.9;
+    for (const s of [-1, 1]) {
+      const zr = doorZ + s * (DOOR_W / 2 - 0.1);
+      const rail = boxAt(group, len, 0.05, 0.06, brass, (STAIR_END - 8) / 2, RISE / 2 + railH, zr); rail.rotation.z = -ang;
+      for (let k = 0; k <= NSTEP; k += 2) {
+        const x = -8 - RUN * k + (k === 0 ? -0.1 : RUN / 2), hBase = Math.min(RISE, STEP * Math.max(1, k + (k === 0 ? 1 : 0)));
+        const hTop = ((-8 - x) / (NSTEP * RUN)) * RISE + railH;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, hTop - hBase, 8), brass); post.position.set(x, (hTop + hBase) / 2, zr); group.add(post);
+      }
+    }
     // walls up to the hall's height
     const wh = H - RISE;
     wall(x0 - T / 2, rcz, T, z1 - z0 + T, wh, wallMat, RISE); wall(rcx, z0 - T / 2, x1 - x0 + T, T, wh, wallMat, RISE); wall(rcx, z1 + T / 2, x1 - x0 + T, T, wh, wallMat, RISE);
