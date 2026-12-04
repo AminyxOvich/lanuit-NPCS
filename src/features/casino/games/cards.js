@@ -73,6 +73,26 @@ export function bjValue(cards) {
 
 export const isBlackjack = (cards) => cards.length === 2 && bjValue(cards).total === 21;
 
+/** A pair can be split when both cards have the same rank (two aces, two kings...). */
+export const canSplit = (cards) => cards.length === 2 && cards[0].rank === cards[1].rank;
+
+/**
+ * Settle one hand against the dealer. Returns { payout (stake included), msg, blackjack }.
+ * After a split, 21 with two cards is not a natural blackjack (pays 1:1).
+ */
+export function bjPayout(player, dealer, bet, fromSplit = false) {
+  const p = bjValue(player).total, d = bjValue(dealer).total;
+  const pBJ = !fromSplit && isBlackjack(player), dBJ = isBlackjack(dealer);
+  if (pBJ && dBJ) return { payout: bet, msg: 'Both blackjack: push', blackjack: false };
+  if (pBJ) return { payout: Math.floor(bet * 2.5), msg: 'BLACKJACK!', blackjack: true };
+  if (dBJ) return { payout: 0, msg: 'Dealer blackjack', blackjack: false };
+  if (p > 21) return { payout: 0, msg: 'Bust', blackjack: false };
+  if (d > 21) return { payout: bet * 2, msg: 'Dealer busts, you win', blackjack: false };
+  if (p > d) return { payout: bet * 2, msg: 'You win', blackjack: false };
+  if (p === d) return { payout: bet, msg: 'Push', blackjack: false };
+  return { payout: 0, msg: 'Dealer wins', blackjack: false };
+}
+
 // ---------- DOM ----------
 // Optional image deck: a sprite sheet of 13 columns (2..A) x 5 rows (♠ ♥ ♦ ♣, then the back
 // in the first cell). Set per era by casino.js; null = cards drawn with CSS.
