@@ -329,11 +329,11 @@ export class CasinoRoom {
     this.walking = true;
   }
   /** Leave walking for a seat or a game camera: the orbit camera takes over from where you look. */
-  leaveWalk() {
+  leaveWalk(keepLock = false) {
     if (!this.walking) return;
     this.walking = false;
-    this.walker.setEnabled(false);
-    this.host?.player.setEnabled(false); // frees the mouse for the table (no pause screen: the host knows)
+    this.walker.setEnabled(false, keepLock);
+    this.host?.player.setEnabled(false, keepLock); // the museum stops walking (no pause screen: the host knows)
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     this.controls.target.copy(this.camera.position).addScaledVector(dir, 2);
     this.controls.enabled = true;
@@ -662,12 +662,19 @@ export class CasinoRoom {
     this._onMove = (e) => {
       if (!this.inside) return;
       const r = el.getBoundingClientRect();
-      if (this.walker?.locked) this.pointer.set(0, 0); // mouse locked: you aim with the crosshair
+      if (this.walker?.locked || this.seatLocked()) this.pointer.set(0, 0); // mouse locked: you aim with the crosshair
       else this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       this.pointerPx = { x: e.clientX - r.left, y: e.clientY - r.top };
       this.updateHover();
     };
     this._onDown = (e) => (this._down = { x: e.clientX, y: e.clientY });
+    // seated: mouse locked -> look around; cursor free -> drag to look
+    this._onLookMove = (e) => {
+      if (!this.inside || !this.seatLook) return;
+      if (this.seatLocked()) this.seatTurn(e.movementX, e.movementY, 0.0022);
+      else if (this._down && e.buttons & 1) this.seatTurn(e.movementX, e.movementY, 0.004);
+    };
+    document.addEventListener('mousemove', this._onLookMove);
     this._onUp = (e) => {
       if (!this.inside) return;
       if (!this._down || Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) > 6) return;
@@ -677,6 +684,8 @@ export class CasinoRoom {
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const b = this.tableBar.hit(this.raycaster);
         if (b) { if (b.control.on !== false) this.opts.onBarAct?.(b.id); return; }
+        // cursor free and nothing under it: the click takes the mouse back for looking around
+        if (!this.seatLocked() && !this.activeGame.hoverInfo?.(this.raycaster)) { this.lockSeat(); return; }
         this.activeGame.pick?.(this.raycaster);
         return;
       }
@@ -705,7 +714,8 @@ export class CasinoRoom {
       const tip = b ? `<b>${b.control.label}</b>${b.control.caps?.length ? ` · key ${b.control.caps.map((k) => `<kbd>${k}</kbd>`).join('')}` : ''}${b.control.on === false ? ' · not now' : ''}`
         : this.activeGame.hoverInfo?.(this.raycaster) || null;
       this.renderer.domElement.style.cursor = tip ? 'pointer' : 'grab';
-      this.opts.onTip?.(tip, this.pointerPx);
+      const el = this.renderer.domElement;
+      this.opts.onTip?.(tip, this.seatLocked() ? { x: el.clientWidth / 2, y: el.clientHeight / 2 } : this.pointerPx);
       return;
     }
     this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -754,7 +764,7 @@ export class CasinoRoom {
   seat(station) {
     const crew = this.crews?.[station];
     if (!crew) return this.focus(station);
-    this.leaveWalk();
+    this.leaveWalk(true);
     const c = this.controls;
     this.saved ??= { fov: this.camera.fov, min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
     c.minDistance = 0.1; c.maxDistance = 5; c.minPolarAngle = 0.2; c.maxPolarAngle = Math.PI * 0.62; c.enableZoom = false;
@@ -772,17 +782,55 @@ export class CasinoRoom {
    * you can still drag to look around. Station labels and the props lying on that table
    * are hidden while you play.
    */
-  lookFrom(eye, look) {
-    this.leaveWalk();
+  lookFrom(eye, look, opts = {}) {
+    this.leaveWalk(true);
     const c = this.controls;
     this.saved ??= { fov: this.camera.fov, min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
     c.minDistance = 0.05; c.maxDistance = 6; c.minPolarAngle = 0.15; c.maxPolarAngle = Math.PI * 0.7; c.enableZoom = true;
     c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
     this.intro = null;
-    this.flyTo = { t: 0, fromT: c.target.clone(), toT: look.clone(), fromP: this.camera.position.clone(), toP: eye.clone() };
-    this.homeView = { eye: eye.clone(), look: look.clone() }; // Q comes back here
-    this.tableBar.place(eye, look);
+    // seated you look around like in an FPS (mouse locked, crosshair) instead of orbiting the table
+    c.enabled = false;
+    this.seatLook = null;
+    const fromT = this.camera.position.clone().add(this.camera.getWorldDirection(new THREE.Vector3()));
+    this.flyTo = { t: 0, fromT, toT: look.clone(), fromP: this.camera.position.clone(), toP: eye.clone(), look: true };
+    this.homeView = { eye: eye.clone(), look: look.clone(), opts }; // Q comes back here
+    const bar = opts.bar || (opts.onTable ? this.tableSpot(eye, look, opts.barY) : null);
+    if (bar) this.tableBar.placeAt(bar, eye); else this.tableBar.place(eye, look);
     this.applyViewShift();
+    if (!this.seatLocked()) this.lockSeat();
+  }
+
+  /**
+   * The table surface you see at screen height ndcY (-1 bottom .. 1 top) from this seat: the first
+   * table mesh along that line of sight, so what goes there is never hidden behind a rail. Or null.
+   */
+  tableSpot(eye, look, ndcY = -0.62) {
+    const cam = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect || 1.6, 0.05, 20);
+    cam.position.copy(eye); cam.lookAt(look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, ndcY), cam); rc.camera = cam;
+    const hit = rc.intersectObjects(Object.values(this.stations), true)
+      .find((h) => h.object.isMesh && !h.object.isSprite && h.object.visible && h.object.material?.visible !== false && !h.object.material?.transparent);
+    if (!hit || eye.y - hit.point.y < 0.2 || eye.y - hit.point.y > 1.4) return null;
+    return hit.point.clone().add(new THREE.Vector3(0, 0.03, 0));
+  }
+  seatLocked() { return document.pointerLockElement === this.renderer.domElement; }
+  lockSeat() {
+    const el = this.renderer.domElement;
+    try {
+      const r = el.requestPointerLock?.({ unadjustedMovement: true });
+      r?.catch?.(() => { try { el.requestPointerLock?.()?.catch?.(() => {}); } catch { /* refused: drag to look */ } });
+    } catch { try { el.requestPointerLock?.(); } catch { /* refused: drag to look */ } }
+  }
+  /** Seated mouse look: yaw around your seat, pitch clamped (spikes ignored, like the walker). */
+  seatTurn(mx, my, k) {
+    const L = this.seatLook;
+    if (!L || Math.abs(mx) > 400 || Math.abs(my) > 400) return;
+    mx = Math.max(-120, Math.min(120, mx)); my = Math.max(-120, Math.min(120, my));
+    L.yaw = Math.max(L.base - 1.9, Math.min(L.base + 1.9, L.yaw - mx * k));
+    L.pitch = Math.max(-1.25, Math.min(0.7, L.pitch - my * k));
+    this.camera.rotation.set(L.pitch, L.yaw, 0, 'YXZ');
+    if (this.seatLocked()) { this.pointer.set(0, 0); this.updateHover(); }
   }
 
   /** The way in: the casino doors swing open and you walk through them. */
@@ -812,7 +860,7 @@ export class CasinoRoom {
 
   /** F on the floor: turn to face the table in the prompt. Q at a table: back to the game's view. */
   recenter() {
-    if (this.activeGame) { if (this.homeView) this.lookFrom(this.homeView.eye, this.homeView.look); return; }
+    if (this.activeGame) { if (this.homeView) this.lookFrom(this.homeView.eye, this.homeView.look, this.homeView.opts); return; }
     if (!this.walking) return;
     const p = this.promptTarget();
     if (!p) return;
@@ -840,7 +888,7 @@ export class CasinoRoom {
   /** Enter or leave play mode for a station. */
   setPlaying(station, game) {
     this.activeGame = game || null;
-    if (!game) { this.homeView = null; this.opts.onTip?.(null); this.tableBar.hide(); }
+    if (!game) { this.homeView = null; this.seatLook = null; this.opts.onTip?.(null); this.tableBar.hide(); }
     this.seatedAt = game ? station : null;
     Object.entries(this.stations).forEach(([id, s]) => {
       s.userData.label.visible = !game;
@@ -886,7 +934,9 @@ export class CasinoRoom {
     spot.z = Math.max(O.z - ROOM.d / 2 + 0.8, Math.min(O.z + this.foyer.z - 0.7, spot.z));
     spot.y = O.y + EYE;
     const look = centre.clone().setY(1.0);
-    this.flyTo = { t: 0, fromT: c.target.clone(), toT: look, fromP: this.camera.position.clone(), toP: spot, walkAfter: true };
+    this.seatLook = null;
+    const fromT = this.camera.position.clone().add(this.camera.getWorldDirection(new THREE.Vector3()));
+    this.flyTo = { t: 0, fromT, toT: look, fromP: this.camera.position.clone(), toP: spot, walkAfter: true };
   }
 
   /** The dealer's dealing gesture (called on every dealt card while seated). */
@@ -948,7 +998,16 @@ export class CasinoRoom {
       const e = 1 - Math.pow(1 - this.flyTo.t, 3);
       this.controls.target.lerpVectors(this.flyTo.fromT, this.flyTo.toT, e);
       this.camera.position.lerpVectors(this.flyTo.fromP, this.flyTo.toP, e);
-      if (this.flyTo.t >= 1 && this.flyTo.walkAfter) { this.camera.lookAt(this.flyTo.toT); this.flyTo = null; this.enterWalk(); }
+      if (this.flyTo.look) {
+        this.camera.rotation.order = 'YXZ';
+        this.camera.lookAt(this.controls.target);
+        if (this.flyTo.t >= 1) {
+          const r = this.camera.rotation;
+          this.seatLook = { yaw: r.y, pitch: r.x, base: r.y };
+          this.camera.rotation.set(r.x, r.y, 0, 'YXZ');
+          this.flyTo = null;
+        }
+      } else if (this.flyTo.t >= 1 && this.flyTo.walkAfter) { this.camera.lookAt(this.flyTo.toT); this.flyTo = null; this.enterWalk(); }
     }
     this.animated.forEach((f) => f(dt, t));
     this.activeGame?.update?.(gameDt, t);
@@ -966,7 +1025,7 @@ export class CasinoRoom {
       c.userData.life -= dt;
       if (c.userData.life <= 0) { this.scene.remove(c); this.coins.splice(i, 1); }
     }
-    if (!this.walking) this.controls.update();
+    if (!this.walking && !this.seatLook && !this.flyTo?.look) this.controls.update();
     this.composer?.render();
   }
 
@@ -978,7 +1037,7 @@ export class CasinoRoom {
       this.world.remove(this.scene); this.world.remove(this.tableBar.group);
       const el = this.renderer.domElement;
       el.removeEventListener('pointermove', this._onMove); el.removeEventListener('pointerleave', this._onLeave);
-      el.removeEventListener('pointerdown', this._onDown); el.removeEventListener('pointerup', this._onUp);
+      el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove); el.removeEventListener('pointerup', this._onUp);
       window.removeEventListener('resize', this._onResize);
       this.controls.dispose();
       this.scene.traverse((o) => { o.geometry?.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; ms.forEach((m) => { m.map?.dispose(); m.dispose(); }); });
@@ -988,7 +1047,7 @@ export class CasinoRoom {
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);
     el.removeEventListener('pointerleave', this._onLeave);
-    el.removeEventListener('pointerdown', this._onDown);
+    el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove);
     el.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('resize', this._onResize);
     this.controls.dispose();

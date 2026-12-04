@@ -14,10 +14,21 @@ export function createPoker3D(ctx) {
   const crew = room.crews?.poker;
   if (!crew?.table) throw new Error('no 3D poker table');
   room.seat('poker');
-  // closer than the 2D table's wide shot: your cards, the board and the regulars all fill the view
-  const view = { eye: crew.playerSeat.eye.clone().lerp(crew.playerSeat.look, 0.42), look: crew.playerSeat.look.clone() };
-  view.eye.y = crew.playerSeat.eye.y - 0.05; view.look.y -= 0.12;
-  room.lookFrom(view.eye, view.look);
+  // your own eyes in your chair: sitting tall over the felt, looking across the board at Chrono.
+  // Your two cards and the option buttons lie on the felt right in front of you.
+  const A = crew.table.anchors?.() || { felt: crew.playerSeat.look.y, pot: crew.playerSeat.look.clone() };
+  const PS = crew.playerSeat;
+  const seatW = (PS.seat || PS.eye).clone().setY(0);
+  const centreW = (PS.centre || PS.look).clone().setY(0);
+  const toTable = centreW.clone().sub(seatW).normalize();
+  const view = {
+    eye: seatW.clone().addScaledVector(toTable, 0.02).setY(A.felt + 0.74),
+    look: null,
+  };
+  // about 27° down: Chrono's face at the top, the board in the middle, your cards and buttons at the bottom
+  view.look = view.eye.clone().addScaledVector(toTable, 1).add(new THREE.Vector3(0, -0.51, 0));
+  const onFelt = (d, up = 0) => seatW.clone().addScaledVector(toTable, d).setY(A.felt + up);
+  room.lookFrom(view.eye, view.look, { onTable: true }); // the buttons lie on the table edge in front of you
 
   // off-screen but laid out (holdem.js checks offsetParent before pressing a button)
   const host = document.createElement('div');
@@ -47,15 +58,14 @@ export function createPoker3D(ctx) {
   // the pot and your own line (stack · hand · odds), on the felt in front of you
   const potTag = textSprite({ w: 512, h: 96, scale: 0.08 });
   const meTag = textSprite({ w: 1024, h: 96, scale: 0.075 });
-  const A = crew.table.anchors?.() || { felt: view.look.y, pot: view.look.clone() };
   potTag.position.copy(A.pot).add(new THREE.Vector3(0, 0.16, 0));
-  // where the lower middle of the screen meets the felt: your cards go there, your line just above
-  const cam = new THREE.PerspectiveCamera(room.camera.fov, room.camera.aspect || 1.6, 0.05, 50);
-  cam.position.copy(view.eye); cam.lookAt(view.look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, -0.4), cam);
-  const hit = rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -A.felt), new THREE.Vector3());
-  if (hit) { crew.table.mineAt?.(hit); meTag.position.copy(hit).add(new THREE.Vector3(0, 0.12, 0)); }
-  else meTag.position.copy(view.look);
+  // your two cards: on the felt just past the buttons, close to you; your line floats right behind them
+  // (the first bit of felt you can see past the rail, low in the picture)
+  let mineAt = null;
+  for (let y = -0.46; y < 0.1 && !mineAt; y += 0.04) { const p = room.tableSpot(view.eye, view.look, y); if (p && p.y - 0.03 < A.felt + 0.012) mineAt = p.addScaledVector(toTable, 0.07).add(new THREE.Vector3(0, -0.022, 0)); } // just above the felt
+  mineAt ||= onFelt(0.92);
+  crew.table.mineAt?.(mineAt, { onSurface: true });
+  meTag.position.copy(mineAt).addScaledVector(toTable, 0.13).add(new THREE.Vector3(0, 0.06, 0));
   sprites.add(potTag, meTag);
 
   // ---------- reading the host ----------

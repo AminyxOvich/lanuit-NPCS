@@ -53,7 +53,7 @@ export function createPlayerController(camera, domElement) {
     controls,
     get isLocked() { return controls.isLocked; },
     setColliders(list) { colliders = list; },
-    setEnabled(v) { enabled = v; keys.clear(); if (!v) controls.unlock(); },
+    setEnabled(v, keepLock = false) { enabled = v; keys.clear(); if (!v && !keepLock) controls.unlock(); }, // keepLock: e.g. seated at a casino table, the mouse still looks around
     lock: safeLock,
     teleport(x, z, yaw = 0) {
       camera.position.set(x, EYE + groundAt(x, z), z);

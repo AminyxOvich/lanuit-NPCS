@@ -81,8 +81,17 @@ export function createTableBar(scene) {
       const f = look.clone().sub(eye).normalize();
       const right = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
       const up = new THREE.Vector3().crossVectors(right, f).normalize();
+      group.scale.setScalar(1);
       group.position.copy(eye).addScaledVector(f, 0.62).addScaledVector(up, -0.225);
       group.lookAt(eye.clone().addScaledVector(up, -0.05));
+    },
+    /** Lay the bar on the table top at point, tilted up toward your eyes (seated at a card table). */
+    placeAt(point, eye) {
+      const toEye = eye.clone().sub(point).normalize();
+      const n = toEye.lerp(new THREE.Vector3(0, 1, 0), 0.3).normalize();
+      group.scale.setScalar(1.3);
+      group.position.copy(point);
+      group.lookAt(point.clone().add(n));
     },
     /** The button under the ray, or null. */
     hit(ray) {

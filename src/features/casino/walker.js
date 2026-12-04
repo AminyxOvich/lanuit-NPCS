@@ -51,9 +51,9 @@ export function createWalker(camera, dom, { bounds, colliders = () => [], extern
   return {
     get enabled() { return enabled; },
     get locked() { return isLocked(); },
-    setEnabled(v) {
+    setEnabled(v, keepLock = false) {
       enabled = v; keys.clear(); dragging = false; face = null;
-      if (!v && isLocked() && !external) document.exitPointerLock?.();
+      if (!v && !keepLock && isLocked() && !external) document.exitPointerLock?.(); // seated: the table keeps the mouse
       if (v) { camera.rotation.order = 'YXZ'; camera.rotation.z = 0; }
     },
     lock() {
