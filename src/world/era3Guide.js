@@ -121,7 +121,8 @@ export function echoGuide({ cam, home, dock = 4.6, inside, welcome, spots }) {
     orbits[0].rotation.z = t * 0.9; orbits[1].rotation.z = -t * 0.7;
 
     if (want !== spot) { spot = want; spotSince = t; }
-    const showScreen = !!spot && speed < 3.2;
+    // the screen reads out each page once, then fades so it never sits over the room's own panels
+    const showScreen = !!spot && speed < 3.2 && t - spotSince < spot.pages.length * PAGE;
     fade += ((showScreen ? 1 : 0) - fade) * Math.min(1, dt * 4);
     screen.visible = fade > 0.02;
     if (screen.visible) {

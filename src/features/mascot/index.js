@@ -132,8 +132,10 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
         <div class="row">
           <button class="btn ghost mascot-hint" type="button">Hint</button>
           <button class="btn ghost mute" type="button">Mute</button>
+          <button class="btn ghost mascot-hide" type="button">Hide</button>
         </div>
       </div>
+      <button class="btn ghost mascot-show" type="button" hidden style="align-self:center">Show Chrono</button>
     </div>`;
 
   const box = root.querySelector('.mascot');
@@ -142,9 +144,21 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
   const hintBtn = root.querySelector('.mascot-hint');
   const muteBtn = root.querySelector('.mute');
   const faceBtn = root.querySelector('.mascot-face');
+  const bubble = root.querySelector('.mascot-bubble');
+  const showBtn = root.querySelector('.mascot-show');
+  // The bubble tucks itself away 10 s after Chrono speaks; Hide / Show Chrono toggle it by hand.
+  let tuckTimer = 0;
+  const tuck = (hide) => { bubble.style.display = hide ? 'none' : ''; showBtn.hidden = !hide || box.classList.contains('min'); };
+  const tuckLater = () => { clearTimeout(tuckTimer); tuckTimer = setTimeout(() => tuck(true), 10000); };
+  root.querySelector('.mascot-hide').addEventListener('click', () => { clearTimeout(tuckTimer); tuck(true); });
+  showBtn.addEventListener('click', () => { tuck(false); tuckLater(); });
   const audioRef = { ctx: null };
   let activeOverlay = null;
   let lastCommandTime = 0;
+  // Era 3 has its own in-world guide (ECHO), so Chrono stays hidden and silent in that gallery.
+  const QUIET_ERAS = new Set(['2026-2035']);
+  let quiet = false;
+  const setQuiet = (q) => { quiet = q; root.style.display = q ? 'none' : ''; };
 
   const apply = (s) => {
     box.classList.toggle('min', !!s.settings.mascotMinimized);
@@ -158,12 +172,13 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
     const s = getSnapshot();
     const isForced = force || mood === 'force';
     const visualMood = mood === 'force' ? 'neutral' : mood;
-    if (s.settings.mascotMuted && !isForced) return;
+    if (quiet || (s.settings.mascotMuted && !isForced)) return;
     textEl.textContent = text;
     box.dataset.mood = visualMood;
     badgeEl.textContent = visualMood === 'alert' ? 'MATRIX ALERT' : visualMood === 'happy' ? 'SYNCED' : 'GUIDE';
     if (s.settings.mascotMinimized && isForced) setSetting('mascotMinimized', false);
     playChirp(audioRef, visualMood, s);
+    tuck(false); tuckLater();
   }
 
   function unlockAudio() {
@@ -212,6 +227,7 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
   const offs = [
     on(EVENTS.MASCOT_SAY, ({ text, mood }) => say(text, mood)),
     on(EVENTS.ROOM_ENTERED, ({ roomId, eraId }) => {
+      setQuiet(roomId === 'gallery' && QUIET_ERAS.has(eraId));
       if (roomId !== 'hub') return;
       const now = Date.now();
       if (now - lastCommandTime < 400) return;
@@ -278,7 +294,7 @@ export function mountMascot({ root, getSnapshot, subscribe, on, EVENTS, setSetti
   return {
     say,
     destroy() {
-      clearInterval(pollTimer);
+      clearInterval(pollTimer); clearTimeout(tuckTimer);
       unsub();
       offs.forEach((f) => f());
       try { audioRef.ctx?.close?.(); } catch {}
