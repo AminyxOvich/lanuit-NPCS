@@ -55,7 +55,10 @@ export function assessClaim(text, { claims = [], exhibits = [] } = {}) {
     .filter((x) => x.s >= EXHIBIT_MATCH).sort((a, b) => b.s - a.s).slice(0, 2);
   const histRelated = related.filter(({ e }) => e.historical);
   const scenarioOnly = related.length > 0 && histRelated.length === 0;
-  const conflictWith = histRelated.find(({ e }) => hasConflict(tYears, new Set([...yearsIn(e.year), ...yearsIn(e.description)])));
+  // Compare dates with the single best verified match (the reviewed claim's exhibit if there is one),
+  // not with every loosely related exhibit.
+  const primary = histRelated.find(({ e }) => known?.exhibitId && e.id === known.exhibitId) || histRelated[0];
+  const conflictWith = primary && hasConflict(tYears, new Set([...yearsIn(primary.e.year), ...yearsIn(primary.e.description)])) ? primary : null;
 
   // 1. Source quality
   const urls = text.match(/https?:\/\/\S+/g) || [];
