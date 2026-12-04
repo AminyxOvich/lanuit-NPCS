@@ -16,7 +16,7 @@ const R = { rim: 0.64, track: 0.55, numbers: 0.41, pocket: 0.31 };
 
 // ---------- layout (canvas 1024 x 512 on a 2.2 m x 1.1 m plane) ----------
 const LAY = { w: 2.2, d: 1.1, cx: 0.75 };
-const cells = []; // { key, x, y, w, h, label }
+export const cells = []; // { key, x, y, w, h, label }
 (function buildCells() {
   cells.push({ key: betKey('straight', 0), x: 20, y: 20, w: 70, h: 300, label: '0' });
   for (let c = 0; c < 12; c++) for (let r = 0; r < 3; r++) {
@@ -84,7 +84,7 @@ export function buildRouletteTable(mats) {
 
   // ---- the wheel ----
   const wheel = new THREE.Group(); wheel.position.set(WHEEL_POS.x, TOP, WHEEL_POS.z); add(wheel);
-  const bowlProfile = [[0.12, 0], [0.66, 0], [0.68, 0.06], [0.67, 0.15], [0.64, 0.17], [0.61, 0.17], [0.6, 0.155], [0.5, 0.115], [0.47, 0.1], [0.12, 0.1]].map(([x, y]) => new THREE.Vector2(x, y));
+  const bowlProfile = [[0.12, 0], [0.66, 0], [0.68, 0.06], [0.67, 0.15], [0.64, 0.17], [0.61, 0.17], [0.6, 0.155], [0.5, 0.115], [0.475, 0.1], [0.47, 0.05], [0.12, 0.05]].map(([x, y]) => new THREE.Vector2(x, y));
   const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlProfile, 96), new THREE.MeshStandardMaterial({ color: 0x4a2812, roughness: 0.32, metalness: 0.15 }));
   bowl.receiveShadow = true; wheel.add(bowl);
   const trackRing = new THREE.Mesh(new THREE.TorusGeometry(0.665, 0.012, 8, 96), mats.chrome); trackRing.rotation.x = Math.PI / 2; trackRing.position.y = 0.165; wheel.add(trackRing);
@@ -161,7 +161,7 @@ export function createRoulette3D(ctx) {
   croupier.group.userData.keepOnSwap = true;
   station.add(croupier.group);
   croupier.group.lookAt(local(WHEEL_POS.x + 0.6, 0, 1));
-  const eye = local(0.35, 1.72, 2.05);
+  const eye = local(-0.15, 2.15, 1.75);
   croupier.lookAt(eye);
   const chronoBubble = textSprite({ w: 768, h: 128, scale: 0.1 });
   chronoBubble.position.set(WHEEL_POS.x + 0.15, 2.25, -1.35); station.add(chronoBubble);
@@ -307,7 +307,7 @@ export function createRoulette3D(ctx) {
     return !!cell;
   }
 
-  room.lookFrom?.(eye, local(-0.3, 0.88, -0.1));
+  room.lookFrom?.(eye, local(-0.25, 0.85, -0.12));
   setTimeout(() => !dead && talk('Place your bets!'), 500);
   syncUi();
 

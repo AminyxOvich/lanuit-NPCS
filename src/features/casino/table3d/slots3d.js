@@ -61,7 +61,7 @@ function buildReel(themeId, strip) {
   });
   paint();
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(REEL_R, REEL_R, 0.13, 48, 1, false), [
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ map: tex, color: 0xb8b8b8, roughness: 0.7 }), // kept under the bloom threshold
     new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.6, roughness: 0.4 }),
     new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.6, roughness: 0.4 }),
   ]);
@@ -73,7 +73,7 @@ function buildReel(themeId, strip) {
 }
 
 /** front cell index for a pivot angle (cell k is centred at the front when angle = -(k+0.5)*CSEG) */
-const frontCell = (phi) => ((Math.round(-phi / CSEG - 0.5) % CELLS) + CELLS) % CELLS;
+export const frontCell = (phi) => ((Math.round(-phi / CSEG - 0.5) % CELLS) + CELLS) % CELLS;
 
 export function buildSlotCabinet(themeId, mats) {
   const theme = THEMES[themeId];
@@ -86,8 +86,10 @@ export function buildSlotCabinet(themeId, mats) {
   // pedestal & base
   add(new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.56, 0.78), dark)).position.set(0, 0.28, -0.02);
   add(new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.04, 0.8), trim)).position.set(0, 0.57, -0.02);
-  // main body
-  add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.3, 0.66), body)).position.set(0, 1.24, -0.06);
+  // main body, open where the reel window is (lower part, upper part, back)
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.66), body)).position.set(0, 0.89, -0.06);
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.36, 0.66), body)).position.set(0, 1.71, -0.06);
+  add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.36, 0.3), body)).position.set(0, WIN_Y, -0.24);
   // side cheeks with LED strips
   const ledM = new THREE.MeshBasicMaterial({ color: art.frame, toneMapped: false });
   [-1, 1].forEach((s) => {
@@ -95,8 +97,9 @@ export function buildSlotCabinet(themeId, mats) {
     add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.3, 0.02), ledM)).position.set(s * 0.53, 1.26, 0.32);
   });
   // reel window: dark box, 5 drums, chrome bezel, glass, payline overlay
-  const win = new THREE.Group(); win.position.set(0, WIN_Y, 0.15); g.add(win);
-  add(new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.34, 0.2), dark), win).position.z = -0.12;
+  const win = new THREE.Group(); win.position.set(0, WIN_Y, 0.25); g.add(win);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.36, 0.02), dark), win).position.z = -0.33;
+
   const reels = [];
   for (let i = 0; i < REELS; i++) {
     const strip = Array.from({ length: CELLS }, () => pickSymbol(theme));
@@ -226,7 +229,7 @@ export function createSlots3D(ctx, opts = {}) {
 
   function view() {
     const c = cab();
-    room.lookFrom?.(c.localToWorld(new THREE.Vector3(0, 1.55, 1.35)), c.localToWorld(new THREE.Vector3(0, 1.38, 0)));
+    room.lookFrom?.(c.localToWorld(new THREE.Vector3(0, 1.66, 1.45)), c.localToWorld(new THREE.Vector3(0, 1.3, 0)));
     paintTopper(c, ctx.era, pool);
     lcd('Press Space to spin');
     drawOverlay(c);

@@ -85,6 +85,8 @@ export function createBlackjack3D(ctx) {
   cards.setDeck(ctx.deckUrl);
 
   frame.add(feltPrint());
+  // a soft light over the playing area so the cards read well in the darker eras
+  const lamp = new THREE.PointLight(0xfff4e0, 2.2, 2.6, 1.6); lamp.position.copy(P(0, 1.15, 0.9)); frame.add(lamp);
   const shoe = shoeMesh(); shoe.position.copy(P(0.46, D - 0.78)); shoe.rotation.y = 0.5; frame.add(shoe);
   const rack = chipRack(); rack.position.copy(P(0, D - 0.62)); frame.add(rack);
   const SHOE_OUT = P(0.42, D - 0.92, 0.09);
@@ -341,7 +343,7 @@ export function createBlackjack3D(ctx) {
   }
 
   showGhostBet();
-  room.lookFrom?.(frame.localToWorld(P(0, 0.3, 1.58 - topY)), frame.localToWorld(P(0, 1.22, 0)));
+  room.lookFrom?.(frame.localToWorld(P(0, 0.22, 1.62 - topY)), frame.localToWorld(P(0, 1.08, 0)));
 
   const idle = () => phase === 'bet' || phase === 'done';
   const h = () => hands[cur];

@@ -263,7 +263,7 @@ export function createCasino(o) {
   const ui = {
     status(text, kind = '') { const el = $('.pb-status'); el.textContent = text; el.className = `pb-status ${kind}`; },
     refresh() {
-      if (!active?.three) return;
+      if (!active?.three || !active.api) return;
       $('.pb-keys').innerHTML = active.api.controls().filter((c) => !c.hidden).map((c) =>
         `<button class="pb-key ${c.on ? '' : 'off'} ${c.active ? 'active' : ''}" data-ctl="${c.id}" ${c.on ? '' : 'disabled'}><span class="caps">${(c.caps || []).map((k) => `<kbd>${k}</kbd>`).join('')}</span>${c.label}</button>`).join('');
       syncHud();
@@ -289,7 +289,11 @@ export function createCasino(o) {
     $('.pb-title').textContent = `${GAMES[id].icon} ${api.title || GAMES[id].name}`;
     $('.playbar').classList.remove('hidden');
     $('.fact-dock').appendChild($('.fact-card'));
-    $('.fact-dock').classList.toggle('hidden', !!factsHidden);
+    // the fact card shows for a few seconds when you sit down, then I brings it back
+    factsHidden = false;
+    $('.fact-dock').classList.remove('hidden');
+    clearTimeout(open3D._t);
+    open3D._t = setTimeout(() => { if (active?.three && !destroyed) { factsHidden = true; $('.fact-dock').classList.add('hidden'); } }, 9000);
     showFact(id);
     ui.refresh();
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));

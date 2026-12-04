@@ -280,8 +280,8 @@ export function mountHoldem(root, ctx) {
     $('.he-actions').classList.add('live');
     return new Promise((res) => { human = res; }).then(async (a) => {
       human = null;
-      $('.he-actions').classList.remove('live');
-      $('.he-raisebox').classList.add('hidden');
+      $('.he-actions')?.classList.remove('live'); // the table may already be closed (left mid-hand)
+      $('.he-raisebox')?.classList.add('hidden');
       alive();
       read.acts++; if (a.type === 'raise' || a.type === 'allin') read.aggr++;
       await process(eng.act(0, a));
