@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Museum 2046: project report</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.5 "Segoe UI", Arial, sans-serif; color: #1d1d22; margin: 0; }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; color: #14141a; line-height: 1.2; }
+  h1 { font-size: 30pt; margin: 0 0 6px; }
+  h2 { font-size: 17pt; margin: 0 0 10px; padding-bottom: 5px; border-bottom: 2px solid #b8893a; }
+  h3 { font-size: 12.5pt; margin: 16px 0 6px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 0 0 8px; padding-left: 18px; }
+  li { margin: 2px 0; }
+  code { font: 9pt Consolas, monospace; background: #f1efe9; padding: 0 3px; border-radius: 3px; }
+  pre { font: 8pt/1.35 Consolas, monospace; background: #f6f4ef; border: 1px solid #e2ddd1; border-radius: 4px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; margin: 0 0 8px; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 10px; font-size: 9.5pt; }
+  th, td { text-align: left; vertical-align: top; padding: 4px 7px; border-bottom: 1px solid #e2ddd1; }
+  th { background: #f1efe9; font-weight: 600; }
+  section { page-break-before: always; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .kicker { color: #b8893a; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; font-size: 10pt; }
+  .cover .sub { font-size: 13pt; color: #444; margin-bottom: 18px; }
+  .cover img { width: 100%; border-radius: 6px; }
+  .meta td { border: 0; padding: 2px 10px 2px 0; }
+  .ok { color: #17803d; font-weight: 600; }
+  .part { color: #b26b00; font-weight: 600; }
+  figure { margin: 8px 0 12px; page-break-inside: avoid; }
+  figure img { width: 100%; border: 1px solid #d8d3c6; border-radius: 4px; display: block; }
+  figcaption { font-size: 8.8pt; color: #555; margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid2 figure { margin: 4px 0 8px; }
+  .box { border-left: 3px solid #b8893a; background: #faf7f0; padding: 7px 10px; margin: 0 0 10px; font-size: 9.8pt; }
+  .verdict { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 8.8pt; font-weight: 600; background: #e6f4ea; color: #17803d; }
+  .verdict.p { background: #fff1db; color: #a65f00; }
+  .avoid { page-break-inside: avoid; }
+  .toc li { margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+  <div>
+    <div class="kicker">La Nuit de l'Info · Sujet 1</div>
+    <h1>Museum 2046</h1>
+    <div class="sub">A first-person museum of humanity's achievements, 2006–2046. Project report, with proof for each défi.</div>
+    <img src="shots/02-hub.jpg" alt="The hub rotunda">
+  </div>
+  <table class="meta">
+    <tr><td><b>Repository</b></td><td>github.com/AminyxOvich/lanuit-NPCS, branch <code>main</code></td></tr>
+    <tr><td><b>State described</b></td><td><code>main</code> at <code>4034b57</code> (4 December 2026): 83 commits, pull requests #1 to #12 merged</td></tr>
+    <tr><td><b>Stack</b></td><td>Three.js 0.171, Vite 6, plain ES modules; Node MCP server</td></tr>
+    <tr><td><b>Checks on this state</b></td><td><code>npm run check</code> passes, <code>npm run build</code> passes, 22/22 unit tests pass</td></tr>
+    <tr><td><b>Screenshots</b></td><td>Taken on 4 December 2026 in the running game (Vite dev server), on a fresh save</td></tr>
+  </table>
+</div>
+
+<!-- ============ CONTENTS ============ -->
+<section>
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li>The project at a glance</li>
+    <li>The game loop</li>
+    <li>The four eras and their content</li>
+    <li>Architecture</li>
+    <li>Team, pull requests and process</li>
+    <li>Défi: IA qu'à demander (MCP)</li>
+    <li>Défi: All in sur l'expérience utilisateur (casino)</li>
+    <li>Défi: Info ou intox ? (fact-checking)</li>
+    <li>Défi: Bug dans la matrice (anomalies)</li>
+    <li>Défi: Faire revenir une mascotte d'antan (Chrono)</li>
+    <li>Responsible AI use and error logging</li>
+    <li>Quality checks</li>
+    <li>Known gaps</li>
+    <li>Appendix: how to reproduce each proof</li>
+  </ol>
+
+  <h3>Summary of the défis</h3>
+  <table>
+    <tr><th>Défi</th><th>Status on main</th><th>Proof in this report</th></tr>
+    <tr><td>IA qu'à demander (MCP)</td><td class="ok">Working</td><td>Live JSON-RPC transcript against the running game; Chrono shows the MCP's message (section 6)</td></tr>
+    <tr><td>All in sur l'expérience utilisateur (casino)</td><td class="ok">Working</td><td>Casino floor, roulette table, a played slots round with the token change (section 7)</td></tr>
+    <tr><td>Info ou intox ?</td><td class="ok">Working</td><td>Verdict, rubric, evidence and uncertainty for a false claim (section 8)</td></tr>
+    <tr><td>Bug dans la matrice</td><td class="ok">Working</td><td>Failed quiz, the three choices, the anomaly in the gallery, the unlock (section 9)</td></tr>
+    <tr><td>Faire revenir une mascotte d'antan</td><td class="ok">Working</td><td>Chrono in the hub, summoned with E, following into a room (section 10)</td></tr>
+    <tr><td>Copilote responsable</td><td class="ok">Documented</td><td>AGENTS.md rules, ownership, review (section 11)</td></tr>
+    <tr><td>Enregistrer les erreurs à plusieurs niveaux</td><td class="part">Partial</td><td>Described honestly in section 11</td></tr>
+  </table>
+</section>
+
+<!-- ============ 1. AT A GLANCE ============ -->
+<section>
+  <h2>1. The project at a glance</h2>
+  <p><b>Museum 2046</b> is a browser game in first person. The visitor arrives in a domed rotunda (the hub), where Chrono, a hologram sent back from 2046, explains the challenge. Four doors lead to four eras: 2006–2015, 2016–2025, 2026–2035 and 2036–2046. Each era is a wing of the museum with a main hall, side rooms and exhibits. The visitor walks freely, reads the exhibits, and takes a short knowledge check at the end of the hall to open the next era. The museum is one-way: an era only opens once the one before it is passed.</p>
+  <p>The two first eras are <b>verified history</b>: every exhibit has a real source link (CERN, ESA, NASA, the Event Horizon Telescope, the FDA…). The two last eras are the future, so every exhibit there is labelled <b>SCENARIO</b>, never presented as fact. This split runs through the whole game: in the exhibit panels, the quiz banner, the fact-checker and the MCP answers.</p>
+  <div class="grid2">
+    <figure><img src="shots/01-start.jpg"><figcaption>Start screen of the game (the DEV line at the bottom only exists in the dev build).</figcaption></figure>
+    <figure><img src="shots/11-exhibit-panel.jpg"><figcaption>Exhibit panel: SCIENCE, VERIFIED HISTORY, year, text, and the source (home.cern).</figcaption></figure>
+  </div>
+  <h3>What the visitor can do</h3>
+  <ul>
+    <li>Walk with WASD and the mouse; press E on anything that is highlighted.</li>
+    <li>Read exhibits (title, year, category, VERIFIED HISTORY or SCENARIO, source link).</li>
+    <li>Take a knowledge check per era: 3 questions drawn from 6, pass with 2 correct.</li>
+    <li>On failure: retry with a new draw, explore the era again to find an anomaly, or play the casino with virtual tokens.</li>
+    <li>Check any claim in <i>Info ou intox ?</i> and see how the verdict is reached.</li>
+    <li>Call Chrono with E; he follows from room to room and gives hints.</li>
+    <li>Earn coins (casino tokens) and XP; the HUD shows both, with a mini-map.</li>
+    <li>Let an AI assistant see where the visitor is and help, through the MCP server.</li>
+  </ul>
+</section>
+
+<!-- ============ 2. GAME LOOP ============ -->
+<section>
+  <h2>2. The game loop</h2>
+  <pre>Hub (Chrono explains)  →  Era N gallery (exhibits)  →  Knowledge check
+                                                           │
+                         pass ─────────────────────────────┼──→ Era N+1 opens (+XP)
+                                                           │
+                         fail ──→ choose a path:
+                                   🔁 Retry      a new draw of questions, answers shuffled
+                                   🔍 Explore    the era reloads with an object from the future;
+                                                 inspect it with E → Era N+1 opens (+40 XP)
+                                   🎰 Casino     a win opens Era N+1, a loss costs tokens
+                                                 and sends you back to the choices</pre>
+  <p>Progress rules live in one place, <code>src/core/progression.js</code>. Features never change the game state themselves: they report a result (<code>onQuizResult</code>, <code>onCasinoResult</code>, an anomaly found) and progression decides what follows. The state (era, room, coins, XP, unlocked eras, discoveries) is kept in <code>gameStore</code> and saved in the browser's localStorage.</p>
+  <div class="grid2">
+    <figure><img src="shots/12-quiz.jpg"><figcaption>Knowledge check for 2006–2015. The banner says every answer comes from a sourced exhibit in this gallery.</figcaption></figure>
+    <figure><img src="shots/13-quiz-failed.jpg"><figcaption>A failed check (0/3, 2 needed), with the correct answers shown.</figcaption></figure>
+  </div>
+  <figure style="width:70%;margin-left:15%"><img src="shots/14-fail-choices.jpg"><figcaption>"Choose your path": the three ways forward after a failure. Chrono comments in the corner.</figcaption></figure>
+</section>
+
+<!-- ============ 3. ERAS ============ -->
+<section>
+  <h2>3. The four eras and their content</h2>
+  <p>Content is data, in <code>src/data/*.json</code>, checked by <code>scripts/check-data.mjs</code> (4 eras, 14 exhibits, 8 anomalies, 8 fact-checks). Historical exhibits must have an https source.</p>
+  <table>
+    <tr><th>Era</th><th>Title and style</th><th>Exhibits</th><th>Status</th></tr>
+    <tr><td>2006–2015</td><td>"The foundations": a classical gallery, "the instrument makers"</td><td>The Higgs boson (2012, CERN) · A landing on a comet (Rosetta/Philae, 2014, ESA) · A ripple in spacetime (LIGO, 2015)</td><td>Verified history</td></tr>
+    <tr><td>2016–2025</td><td>"A wider view": an old astronomical society with a curved Milky Way ceiling, the Dark Star Room, the Cabinet of Life glasshouse</td><td>A telescope unfolded (Webb, 2021) · The first black-hole image (EHT, 2019) · Editing a patient's cells (CRISPR, 2023)</td><td>Verified history</td></tr>
+    <tr><td>2026–2035</td><td>"The near future": bright labs, a roaming ECHO guide, sourced wall panels</td><td>A lunar supply loop · A living ocean map · The portable research lab</td><td>SCENARIO</td></tr>
+    <tr><td>2036–2046</td><td>"The Crossing": a story wing that answers era 3's open questions</td><td>A star on the grid · A home beyond Earth · A message from Mars · The twin clinic · The shared memory vault</td><td>SCENARIO</td></tr>
+  </table>
+  <div class="grid2">
+    <figure><img src="shots/10-era1-gallery.png"><figcaption>2006–2015: the main hall, with a museum-guide caption about the Higgs boson.</figcaption></figure>
+    <figure><img src="shots/60-era2-hall.jpg"><figcaption>2016–2025: the curved Milky Way vault and the Webb mirror.</figcaption></figure>
+    <figure><img src="shots/61-era3-hall.jpg"><figcaption>2026–2035: the near-future labs.</figcaption></figure>
+    <figure><img src="shots/62-era4-hall.jpg"><figcaption>2036–2046: "The Crossing", with its chapter panel and Chrono's welcome.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 4. ARCHITECTURE ============ -->
+<section>
+  <h2>4. Architecture</h2>
+  <pre>src/main.js                  wiring: scene, player, overlays, interaction handlers
+src/core/                    event bus, gameStore, progression rules, config
+src/world/                   Three.js scene, the hub, one builder per era, player, raycast interactions, guide
+src/ui/                      HUD, overlay host, exhibit panel
+src/features/casino/         mountCasino()       Casino du Temps
+src/features/quiz/           mountQuiz()         knowledge checks
+src/features/factcheck/      mountFactCheck()    Info ou intox ?
+src/features/mascot/         mountMascot()       Chrono's speech panel
+src/features/anomalies/      getActiveAnomaly() / checkAnomaly()
+src/data/*.json              eras, quizzes, anomalies, fact-checks
+server/mcp/                  MCP server (stdio and HTTP /mcp)
+server/stateBridge.mjs       browser → MCP state bridge
+src/dev/devJump.js           dev only: jump to any era or room (not in the production build)</pre>
+  <h3>How the parts talk</h3>
+  <ul>
+    <li><b>Event bus</b> (<code>src/core/events.js</code>): ERA_LOADED, EXHIBIT_FOCUSED, MASCOT_SAY, quiz and casino results… Features only listen and emit.</li>
+    <li><b>Interactions</b>: the world tags objects with <code>userData.interact = {type, …}</code>. A ray from the centre of the screen finds the focused object; E calls the handler registered for its type (portal, exhibit, quiz, casino, factcheck, anomaly, mascot, return).</li>
+    <li><b>Overlays</b>: one overlay host (<code>src/ui/overlay.js</code>) mounts each feature in a modal; features follow a <code>CONTRACT</code> comment at the top of their file.</li>
+    <li><b>State bridge</b>: the browser posts a snapshot of <code>gameStore</code> to the dev server; the MCP server reads it and can queue commands (Chrono messages, navigation) that the browser picks up.</li>
+  </ul>
+  <h3>Size of the code on main</h3>
+  <table>
+    <tr><th>Area</th><th>Lines</th><th>Area</th><th>Lines</th></tr>
+    <tr><td>src/world (31 files)</td><td>7,771</td><td>src/features/mascot</td><td>619</td></tr>
+    <tr><td>src/features/casino (31 files)</td><td>7,620</td><td>server (MCP + bridge)</td><td>594</td></tr>
+    <tr><td>src/core</td><td>238</td><td>src/features/factcheck</td><td>192</td></tr>
+    <tr><td>src/ui</td><td>199</td><td>src/features/quiz</td><td>129</td></tr>
+    <tr><td>src/features/anomalies</td><td>36</td><td></td><td></td></tr>
+  </table>
+</section>
+
+<!-- ============ 5. TEAM ============ -->
+<section>
+  <h2>5. Team, pull requests and process</h2>
+  <p>Five people, each owning one module (AGENTS.md and CONTRIBUTING.md): P1 casino, P2 world, P3 content, quiz and fact-check, P4 MCP, mascot and anomalies, P5 core and integration. Work goes through branches and pull requests into <code>main</code>; P5 reviews and merges.</p>
+  <table>
+    <tr><th>PR</th><th>Branch</th><th>What it brought</th></tr>
+    <tr><td>#1</td><td>claude/project-thread-oap847</td><td>3D casino with 4 games, era skins, card decks and poker table</td></tr>
+    <tr><td>#2</td><td>feat/casino</td><td>Casino du Temps (Person 1) into main</td></tr>
+    <tr><td>#3</td><td>feat/hologram-dealer</td><td>Chrono hologram in the hub, hologram dealer at the casino tables</td></tr>
+    <tr><td>#4</td><td>claude/project-thread-oap847</td><td>Casino: play slots, roulette and blackjack in the 3D room with keys</td></tr>
+    <tr><td>#5</td><td>claude/project-thread-oap847</td><td>Casino: 3D poker, blackjack regulars, floor walking, balance clarity (+ world v2)</td></tr>
+    <tr><td>#6</td><td>claude/project-thread-oap847</td><td>Casino: walk the floor like the museum rooms, enter through the casino doors</td></tr>
+    <tr><td>#7</td><td>claude/project-thread-bwjaxr</td><td>Era 3 wing: the near-future labs</td></tr>
+    <tr><td>#8</td><td>feat/era2-observatory</td><td>Era 2: old astronomical society wing, Chrono follows you, dev room jump</td></tr>
+    <tr><td>#9</td><td>claude/project-thread-bwjaxr</td><td>Era 3 on main: roaming ECHO guide, nano animations, futuristic floor</td></tr>
+    <tr><td>#10</td><td>claude/project-thread-bwjaxr</td><td>Era 2 VR headset with a talking assistant; clearer ECHO panels</td></tr>
+    <tr><td>#11</td><td>claude/project-thread-oap847</td><td>Casino: FPS look at the tables, higher poker seat, cards and buttons in front of you</td></tr>
+    <tr><td>#12</td><td>claude/project-thread-cbbary</td><td>Era 4 "The Crossing": a story wing that answers era 3's open questions</td></tr>
+  </table>
+  <p>Non-merge commits on main by author: Claude 23, showtime4gaming-prog 18, Ahmedbenchahed 5, octo19 2, anes740 1 (83 commits in total, merges included).</p>
+</section>
+
+<!-- ============ 6. MCP ============ -->
+<section>
+  <h2>6. Défi: IA qu'à demander (MCP)</h2>
+  <div class="box"><b>Goal:</b> an AI assistant that knows where the player is, gives information, answers questions and suggests what to see next.<br><b>Where:</b> <code>server/mcp/core.mjs</code>, <code>server/mcp/index.mjs</code>, <code>server/stateBridge.mjs</code>. Run with <code>npm run mcp</code> (stdio); the dev server also exposes HTTP <code>/mcp</code>.</div>
+  <h3>Tools</h3>
+  <table>
+    <tr><th>Tool</th><th>What it does</th></tr>
+    <tr><td>get_player_location</td><td>Live era, room, nearby exhibits, coins, XP, unlocked eras, discoveries</td></tr>
+    <tr><td>search_museum_information</td><td>Searches exhibits by keyword (person, invention, year, era, topic); future entries are marked as scenarios</td></tr>
+    <tr><td>answer_museum_question</td><td>Returns the relevant exhibits with sources and tells the AI to answer only from them and to flag SCENARIO entries</td></tr>
+    <tr><td>suggest_next_discovery</td><td>Suggests the next exhibit, room or era from the live state</td></tr>
+    <tr><td>send_mascot_message</td><td>Makes Chrono say something in the visitor's game. Needs <code>confirm: true</code></td></tr>
+    <tr><td>navigate_visitor</td><td>Highlights an exhibit or moves to an unlocked era. Needs <code>confirm: true</code></td></tr>
+  </table>
+  <h3>Proof: live calls against the running game</h3>
+  <p>A small JSON-RPC client started <code>server/mcp/index.mjs</code> over stdio while the game was open in era 2016–2025. Results, shortened (the full transcript is in <code>docs/report/mcp-transcript.json</code>):</p>
+  <pre>→ tools/list
+  get_player_location, search_museum_information, answer_museum_question,
+  suggest_next_discovery, send_mascot_message, navigate_visitor
+
+→ get_player_location {}
+  { "connected": true, "room": "gallery", "era": "2016–2025", "eraTitle": "A wider view",
+    "coins": 100, "xp": 50, "unlockedEras": ["2006-2015","2016-2025"],
+    "exhibitsDiscovered": 1, "anomaliesFound": 1, "updatedAt": "2026-12-04T05:58:20.596Z" }
+
+→ answer_museum_question { "question": "What did the Event Horizon Telescope show in 2019?" }
+  context[0]: { "id": "eht", "year": "2019", "title": "The first black-hole image",
+    "description": "The Event Horizon Telescope collaboration released the first image of a
+     black hole in 2019. The orange ring shows hot gas around the supermassive black hole
+     at the centre of galaxy M87.",
+    "source": "https://eventhorizontelescope.org/press-release-april-10-2019-…",
+    "status": "verified history" }
+  "instructions": "Answer using only this context and cite the sources.
+                   Say clearly when an entry is a SCENARIO."
+
+→ suggest_next_discovery {}
+  { "suggestion": "Read the exhibit “A telescope unfolded” (2021) in this gallery.",
+    "exhibitId": "webb", "eraId": "2016-2025" }
+
+→ send_mascot_message { "message": "Hello from the MCP! …", "mood": "happy" }
+  { "requiresConfirmation": true, "instruction": "Ask the user or set confirm=true …" }
+
+→ send_mascot_message { …, "confirm": true }
+  { "sent": true, "commandId": "af7mzhyc", "mood": "happy" }
+
+→ send_mascot_message { "message": "Hello from the MCP!", "mood": "happy", "confirm": true }
+  { "sent": true, "commandId": "kgc6mdgm", "mood": "happy", "message": "Hello from the MCP!" }</pre>
+  <p>The location data matches the game shown in the screenshots (era 2, 50 XP after the anomaly, one anomaly found). Without <code>confirm</code>, the message is only previewed: the assistant cannot act on the visitor's game without permission.</p>
+  <div class="grid2">
+    <figure><img src="shots/70-mcp-chrono.jpg"><figcaption>Seconds after the last call, in the game: Chrono shows "Hello from the MCP!" with a SYNCED tag (bottom left).</figcaption></figure>
+    <figure><img src="shots/71-mcp-chrono-zoom.png"><figcaption>Zoom on Chrono's panel. Its text, read from the page: <code>CHRONO · 2046 · SYNCED · Hello from the MCP!</code></figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 7. CASINO ============ -->
+<section>
+  <h2>7. Défi: All in sur l'expérience utilisateur (casino)</h2>
+  <div class="box"><b>Goal:</b> casino mechanics as part of the experience.<br><b>Where:</b> <code>src/features/casino/</code> (31 files, about 7,600 lines, 3 test files).</div>
+  <ul>
+    <li><b>Casino du Temps</b> is a 3D room reached through a door of the rotunda. The visitor walks the floor in first person and sits at a table.</li>
+    <li><b>Five games:</b> slots, roulette, blackjack, Texas Hold'em and video poker, each on its own 3D table, with a hologram dealer.</li>
+    <li><b>Themed per era:</b> 2006–2015 "Velvet Vegas" (mechanical reels, green felt, the first mobile slots), 2016–2025 "Neon Mobile", and so on; later skins open with the eras.</li>
+    <li><b>Virtual tokens only</b>, no real money. Odds are shown; between hands, the museum guide shows facts from the era.</li>
+    <li><b>Part of the game loop:</b> after a failed knowledge check, a win opens the next era; a loss costs tokens and sends the visitor back to the choices.</li>
+  </ul>
+  <figure style="width:78%;margin-left:11%"><img src="shots/52-casino-hall.jpg"><figcaption>The casino floor for 2006–2015: neon roulette sign, three slot machines, the games bar at the bottom with the other era skins locked.</figcaption></figure>
+  <div class="grid2">
+    <figure><img src="shots/50-casino-menu.jpg"><figcaption>Entering the casino: controls, the five games, the era skins (2016–2025 and later locked).</figcaption></figure>
+    <figure><img src="shots/51-casino-roulette.jpg"><figcaption>Seated at roulette: wheel, betting layout, key shortcuts and the hologram dealer.</figcaption></figure>
+  </div>
+  <h3>Proof: a played round</h3>
+  <p>Later on the same save, with 2016–2025 open, the casino switched to the <b>Neon Mobile</b> skin. One spin of the slots with a bet of 10: no win, and the balance went from 100 to 90 tokens (read from the game state before and after; the HUD shows 90 and session −10).</p>
+  <div class="grid2">
+    <figure><img src="shots/53-casino-slots-neon.jpg"><figcaption>Slots in the 2016–2025 "Neon Mobile" skin, with a sourced "Did you know?" panel (2018, Megaways) and "virtual tokens only".</figcaption></figure>
+    <figure><img src="shots/54-casino-slots-spun.jpg"><figcaption>After one spin: "No win this time", balance 90, session −10.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 8. FACTCHECK ============ -->
+<section>
+  <h2>8. Défi: Info ou intox ? Les maths et l'IA à l'épreuve</h2>
+  <div class="box"><b>Goal:</b> check a claim and show, with maths, why it is true, false or unknown.<br><b>Where:</b> <code>src/features/factcheck/</code>, claims in <code>src/data/factchecks.json</code>. Opened from a stand in the rotunda.</div>
+  <h3>How a verdict is reached</h3>
+  <ul>
+    <li>The claim is matched against 8 reviewed reference claims and the sourced exhibits.</li>
+    <li><b>Verdict:</b> supported, misleading/contradicted, or insufficient (for example, a claim about the future cannot be verified).</li>
+    <li><b>Weighted rubric (0–100)</b> on how the statement is presented: source quality 30%, archive corroboration 30%, date and context 25%, careful wording 15%. Each line explains its score.</li>
+    <li><b>Evidence</b> with the source link, and an <b>uncertainty level</b> (low / medium / high) with what remains uncertain.</li>
+  </ul>
+  <h3>Results checked in the game</h3>
+  <table>
+    <tr><th>Claim typed</th><th>Verdict</th></tr>
+    <tr><td>The Higgs boson was discovered in 2012 at CERN</td><td><span class="verdict">supported</span> score 73, low uncertainty, CERN source</td></tr>
+    <tr><td>The Higgs boson was discovered in 1999</td><td><span class="verdict p">misleading</span> contradiction on the date</td></tr>
+    <tr><td>Humans will live on Mars in 2040</td><td><span class="verdict p">insufficient</span> a scenario, cannot be verified</td></tr>
+    <tr><td>The James Webb Space Telescope launched in 2022</td><td><span class="verdict p">intox</span> score 18/100, low uncertainty (screenshots below)</td></tr>
+  </table>
+  <div class="grid2">
+    <figure><img src="shots/30-factcheck-verdict.jpg"><figcaption>Verdict: "✘ INTOX · Misleading or contradicted".</figcaption></figure>
+    <figure><img src="shots/31-factcheck-rubric.jpg"><figcaption>The rubric (18/100), why each factor scored as it did ("gives 2022, but our source says 2021"), the NASA evidence and what remains uncertain.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 9. ANOMALIES ============ -->
+<section>
+  <h2>9. Défi: Bug dans la matrice</h2>
+  <div class="box"><b>Goal:</b> a glitch the player has to find: something has changed when they come back.<br><b>Where:</b> <code>src/features/anomalies/</code>, <code>src/data/anomalies.json</code> (8 anomalies, 2 per era).</div>
+  <p>After a failed knowledge check, "Explore the era again — something has changed" reloads the era with an object that does not belong there. Chrono warns: "my sensors detect a timeline glitch in this gallery". Inspecting it with E fixes the glitch, gives XP and opens the next era.</p>
+  <table>
+    <tr><th>Era</th><th>Anomalies</th></tr>
+    <tr><td>2006–2015</td><td>A foldable glass phone (2038?) · "Higgs boson found on Mars (2024)?"</td></tr>
+    <tr><td>2016–2025</td><td>A headline from tomorrow · "2023 – Instant Woolly Mammoth?"</td></tr>
+    <tr><td>2026–2035</td><td>A glitching hologram · A scenario stamped "VERIFIED 1998"</td></tr>
+    <tr><td>2036–2046</td><td>An empty plinth with a caption · A "finalized" history book of 2046</td></tr>
+  </table>
+  <h3>Proof, step by step (fresh save)</h3>
+  <p>1. The quiz was failed on purpose (0/3), then "Explore the era again" was chosen (section 2 shows both screens).</p>
+  <div class="grid2">
+    <figure><img src="shots/40-anomaly-object.jpg"><figcaption>2. The reloaded gallery holds an easel that was not there: "???? A foldable glass phone (2038?) · something is wrong…".</figcaption></figure>
+    <figure><img src="shots/41-anomaly-fixed.jpg"><figcaption>3. E on it: "Bug dans la matrice!", "This transparent, paper-thin phone has no place in 2014". Chrono: "You fixed the Bug dans la matrice!"</figcaption></figure>
+  </div>
+  <p>4. Game state read before and after: XP went from 10 to 50 and <code>unlockedEras</code> went from <code>["2006-2015"]</code> to <code>["2006-2015", "2016-2025"]</code>. The MCP call in section 6 also reports <code>anomaliesFound: 1</code>.</p>
+</section>
+
+<!-- ============ 10. MASCOT ============ -->
+<section>
+  <h2>10. Défi: Faire revenir une mascotte d'antan</h2>
+  <div class="box"><b>Goal:</b> bring back a mascot as a guide.<br><b>Where:</b> <code>src/features/mascot/</code> (speech panel, lines, moods), <code>src/world/guide.js</code> (3D hologram that follows the visitor).</div>
+  <ul>
+    <li><b>Chrono</b>, a hologram robot from 2046, stands on the plinth at the centre of the rotunda and welcomes the visitor: which eras are open, where the portals, casino and Info ou intox are.</li>
+    <li>He gives era hints ("Hint"), clues during the quiz ("Quiz clue") and reacts to quiz results, anomalies and the casino.</li>
+    <li>In a gallery he is hidden until called: press <b>E</b> while aiming at nothing and he beams in next to you. He then <b>follows from room to room</b>, waiting in the room you enter. Aim at him and press E to talk.</li>
+    <li>He can be muted or hidden; the MCP can speak through him (section 6).</li>
+  </ul>
+  <figure style="width:75%;margin-left:12.5%"><img src="shots/20-mascot-hub.jpg"><figcaption>Chrono in the hub: "I'm Chrono, a hologram sent back from 2046. Open eras: 2006–2015. Portals are north, the casino is east, Info ou Intox is west."</figcaption></figure>
+  <div class="grid2">
+    <figure><img src="shots/21-chrono-summoned.jpg"><figcaption>2016–2025 hall: E pressed, Chrono beams in: "You called? I'll come with you…".</figcaption></figure>
+    <figure><img src="shots/22-chrono-follows.jpg"><figcaption>Entering the Dark Star Room: Chrono is already waiting inside, next to the black-hole exhibit.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 11. RESPONSIBLE AI + ERRORS ============ -->
+<section>
+  <h2>11. Responsible AI use and error logging</h2>
+  <h3>Copilote responsable</h3>
+  <ul>
+    <li><b>AGENTS.md</b> sets rules for every AI coding agent in the repo: edit only your own module, never touch the core without its owner, never write to <code>gameStore</code> from a feature, no new dependencies without approval, keep <code>npm run build</code> and <code>npm run check</code> green, and report what is incomplete.</li>
+    <li><b>Content honesty:</b> no invented facts or citations. Historical exhibits need a real https source; future eras are marked SCENARIO. The data check enforces this.</li>
+    <li><b>Assets:</b> only CC0 or licensed assets, each logged in <code>docs/ASSET_CREDITS.md</code>; projects without a licence (for example The Grand Gallery) are used as references only.</li>
+    <li><b>Human review:</b> every change reached main through a pull request reviewed and merged by a person.</li>
+    <li><b>In the product:</b> the MCP answers only from sourced context and cannot act on the visitor's game without <code>confirm: true</code>; the fact-checker shows its uncertainty.</li>
+  </ul>
+  <h3>Enregistrer les erreurs à plusieurs niveaux: partial</h3>
+  <p>Errors are caught in several places: the overlay host catches a feature that fails to mount and shows a message instead of crashing, the MCP server returns errors from failed tool calls, the bridge counts failed commands, the data check rejects bad content, and unknown interaction types are logged with a warning. There is not yet one logger with levels and layers, so this défi is <b>not complete</b> and is not claimed as done.</p>
+
+  <h2 style="margin-top:22px">12. Quality checks</h2>
+  <table>
+    <tr><th>Check</th><th>Result on main (4034b57)</th></tr>
+    <tr><td><code>npm run check</code></td><td class="ok">data OK: 4 eras, 14 exhibits, 8 anomalies, 8 fact-checks</td></tr>
+    <tr><td><code>npm run build</code></td><td class="ok">built (with a chunk-size warning only)</td></tr>
+    <tr><td>Unit tests (<code>node --test</code>)</td><td class="ok">22 pass, 0 fail: casino, Hold'em and 3D table tests</td></tr>
+    <tr><td>Manual run on a fresh save</td><td class="ok">every proof in this report</td></tr>
+  </table>
+  <p>Tests cover the casino only; quiz, fact-check, anomalies and the MCP were checked by hand.</p>
+
+  <h2 style="margin-top:22px">13. Known gaps</h2>
+  <ul>
+    <li><b>Era domains:</b> each era has 3 to 5 exhibits in science, space, health, environment and technology. Entertainment, films, music, sports, economy and major events are not exhibits yet.</li>
+    <li><b>Music:</b> places play public-domain, CC0 or CC BY recordings, not the hits of each era, which would need licences.</li>
+    <li><b>Era 2 ceiling photo:</b> its source and licence are still to confirm in <code>docs/ASSET_CREDITS.md</code> before release.</li>
+    <li><b>Error logging</b> is partial (section 11).</li>
+    <li><b>Tests</b> exist only for the casino.</li>
+  </ul>
+</section>
+
+<!-- ============ APPENDIX ============ -->
+<section>
+  <h2>14. Appendix: how to reproduce each proof</h2>
+  <pre>npm install
+npm run dev            # game on http://localhost:5173
+npm run mcp            # MCP server over stdio (in another terminal)</pre>
+  <table>
+    <tr><th>Défi</th><th>Steps in the game</th></tr>
+    <tr><td>Mascot</td><td>Start: Chrono speaks in the hub. Enter 2006–2015, press E aiming at the floor: Chrono beams in. Walk into a side room: he is there.</td></tr>
+    <tr><td>Bug dans la matrice</td><td>In 2006–2015, take the knowledge check at the far end and answer wrong. "See my options" → "Explore the era again". Find the easel with the 2038 phone, press E: era 2 opens.</td></tr>
+    <tr><td>Casino</td><td>Fail a check and choose the casino, or walk through the casino door of the rotunda. Pick a game in the bar at the bottom.</td></tr>
+    <tr><td>Info ou intox</td><td>In the rotunda, use the Info ou intox stand. Try "The James Webb Space Telescope launched in 2022."</td></tr>
+    <tr><td>MCP</td><td>With the game open, connect an MCP client to <code>npm run mcp</code> and call <code>get_player_location</code>, <code>answer_museum_question</code>, <code>suggest_next_discovery</code>, then <code>send_mascot_message</code> with <code>confirm: true</code>.</td></tr>
+  </table>
+  <h3>How the screenshots were taken</h3>
+  <p>All screenshots come from the Vite dev server running <code>main</code>, on a fresh save in a separate browser origin. To frame shots, the camera was placed with the dev-only helpers (<code>devJump</code> and teleport), and some interactions were triggered through the same handler that the E key calls. The game logic, data and results are the ones a player gets. The first casino screens show the 2006–2015 skin because only era 1 was open at that point; the slots round was played after era 2 opened. GitHub pages are not shown because the repository is private; the pull-request list in section 5 comes from the GitHub CLI.</p>
+</section>
+
+</body>
+</html>
