@@ -651,6 +651,10 @@ export function buildEra2Wing(group, colliders, kit) {
       const tr = new THREE.Mesh(new THREE.PlaneGeometry(RUN - 0.04, 1.6), runnerMat); tr.rotation.x = -Math.PI / 2; tr.position.set(xs - RUN / 2, h + 0.004, doorZ); tr.raycast = () => {}; group.add(tr);
       const riser = new THREE.Mesh(new THREE.PlaneGeometry(1.6, STEP - 0.01), runnerMat); riser.rotation.y = Math.PI / 2; riser.position.set(xs + 0.004, h - STEP / 2, doorZ); riser.raycast = () => {}; group.add(riser);
     }
+    // the same swinging observatory doors as the Telescope Room, at the foot of the stairs (they open out into the hall)
+    const { group: sdg, door: sdoor } = doubleDoor(DOOR_W - 0.1, 3.4, { theme: 'observatory' });
+    sdg.position.set(-7.9, 0, doorZ); sdg.rotation.y = Math.PI / 2; group.add(sdg);
+    doors.add(sdoor, sdg, { allow: true });
     const b = gold(), len = Math.hypot(NSTEP * RUN, RISE), ang = Math.atan2(RISE, NSTEP * RUN), railH = 0.9;
     for (const s of [-1, 1]) {
       const zr = doorZ + s * (DOOR_W / 2 - 0.1);
