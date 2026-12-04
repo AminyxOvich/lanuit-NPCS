@@ -799,6 +799,16 @@ export function createMuseum(scene) {
     ambience,
     getPose: () => ({ x: camPos.x, z: camPos.z, dirX: camDir.x, dirZ: camDir.z }),
     plan: () => {
+      if (camPos.x > 60) { // the casino wing (src/features/casino, built at x = 80)
+        const C = 80;
+        return { title: 'Casino du temps', bounds: [C - 11, -8, C + 11, 8], shapes: [
+          { kind: 'rect', x: C, z: -6.6, w: 5, d: 1.2, color: '#ffd166', label: 'Slots', lz: 1.6 },
+          { kind: 'rect', x: C - 6.2, z: -1.5, w: 3.4, d: 2.2, color: '#ff5c7a', label: 'Roulette', lz: 2 },
+          { kind: 'rect', x: C + 6.2, z: -1.5, w: 3.2, d: 2.2, color: '#7dffb2', label: 'Blackjack', lz: 2 },
+          { kind: 'circle', x: C, z: 2.6, r: 1.6 },
+          { kind: 'rect', x: C, z: 5.5, w: 2.3, d: 0.3, color: '#e8c766', label: 'Doors', lz: 1.2 },
+        ] };
+      }
       if (camPos.z > -30) {
         const shapes = [{ kind: 'circle', x: 0, z: 0, r: ROT_R }, { kind: 'dot', x: 0, z: 0, r: 5, color: '#e0a458' }];
         CONTENT.eras.forEach((e, i) => shapes.push({ kind: 'rect', x: PORTAL_X(i), z: -11.3, w: 2.6, d: 0.9, color: unlocked.includes(e.id) ? e.theme.accent : '#5a554c', label: String(e.index), lz: 1.8 }));
