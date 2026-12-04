@@ -8,7 +8,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadModel } from '../../world/assetLoader.js';
+import { doubleDoor, createDoorController } from '../../world/doors.js'; // the museum's own doors and their swing
 import { addTableCrew } from './tableCrew.js';
+import { createWalker, EYE } from './walker.js';
 import { buildRouletteTable } from './table3d/roulette3d.js';
 import { buildSlotCabinet } from './table3d/slots3d.js';
 
@@ -136,7 +138,16 @@ export class CasinoRoom {
     this.crews = { blackjack: addTableCrew(this, 'blackjack'), poker: addTableCrew(this, 'poker', { looks: ['lou', 'ace', 'rosa'] }) }; // Hold'em regulars (games/holdemBots.js)
     this.loadModels();
     this.bindEvents();
-    this.intro = { t: 0, from: this.camera.position.clone(), to: new THREE.Vector3(0, 5.2, 11) };
+    // You walk in like any museum room: first person, through the casino's double doors.
+    this.buildEntrance();
+    this.walker = createWalker(this.camera, this.renderer.domElement, {
+      bounds: { minX: -ROOM.w / 2 + 0.3, maxX: ROOM.w / 2 - 0.3, minZ: -ROOM.d / 2 + 0.3, maxZ: ROOM.d / 2 - 0.3 },
+      colliders: () => this.colliders(),
+    });
+    this.enterWalk();
+    this.camera.position.set(0, EYE, ROOM.d / 2 - 0.3);
+    this.camera.rotation.set(0.06, 0, 0, 'YXZ'); // a look up at the doors and the sign
+    this.entrance = { t: 0 };
     this.loop = this.loop.bind(this);
     this.renderer.setAnimationLoop(this.loop);
   }
@@ -187,6 +198,79 @@ export class CasinoRoom {
     this.sign.position.set(0, h - 1.3, -d / 2 + 0.06);
     this.scene.add(this.sign);
   }
+
+  /** Foyer wall across the room with the casino's double doors (src/world/doors.js, 'casino' theme). */
+  buildEntrance() {
+    const { w, d } = ROOM, z = d / 2 - 2.5, gap = 1.15, wallH = 4.2, doorH = 2.8;
+    this.mats.partition = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const seg = (x0, x1, y0, y1) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.24), this.mats.partition);
+      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, z); m.receiveShadow = true; this.scene.add(m);
+      return m;
+    };
+    seg(-w / 2, -gap, 0, wallH); seg(gap, w / 2, 0, wallH); seg(-gap, gap, doorH, wallH);
+    // brass frame and a lit sign over the doors, both sides
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: 1, roughness: 0.3 });
+    for (const x of [-gap, gap]) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.1, doorH, 0.34), brass); f.position.set(x, doorH / 2, z); this.scene.add(f); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(gap * 2 + 0.1, 0.1, 0.34), brass); top.position.set(0, doorH, z); this.scene.add(top);
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const g = c.getContext('2d'); g.fillStyle = '#ffd98a'; g.font = '700 64px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = '#ffb347'; g.shadowBlur = 18; g.fillText('CASINO', 256, 66);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    for (const side of [1, -1]) {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+      sign.position.set(0, doorH + 0.6, z + side * 0.13); if (side < 0) sign.rotation.y = Math.PI; this.scene.add(sign);
+    }
+    this.doors = createDoorController();
+    const { group, door } = doubleDoor(gap * 2, doorH, { theme: 'casino' });
+    group.position.set(0, 0, z); group.rotation.y = Math.PI; // swings into the casino (-z)
+    this.scene.add(group);
+    this.door = this.doors.add(door, group, { allow: false });
+    this.door.radius = 2.6;
+    // the foyer is lit warm, so the doors read before they open
+    const lamp = new THREE.PointLight(0xffd9a0, 9, 6, 1.6); lamp.position.set(0, 3.4, z + 1.2); this.scene.add(lamp);
+    this.foyer = { z, gap, wallH };
+  }
+
+  /** Things you can't walk through: the foyer wall, and every table / machine footprint. */
+  colliders() {
+    const { w } = ROOM, { z, gap } = this.foyer;
+    if (!this._colliders || this._collidersAt !== this._modelsVersion) {
+      const list = [
+        { minX: -w / 2, maxX: -gap, minZ: z - 0.15, maxZ: z + 0.15 },
+        { minX: gap, maxX: w / 2, minZ: z - 0.15, maxZ: z + 0.15 },
+      ];
+      const box = new THREE.Box3(), tmp = new THREE.Box3();
+      for (const st of Object.values(this.stations || {})) {
+        box.makeEmpty();
+        st.updateMatrixWorld(true);
+        st.traverse((o) => { if (o.isMesh && o.visible && !o.userData.decor) { tmp.setFromObject(o); if (tmp.max.y > 0.3 && tmp.min.y < 1.5) box.union(tmp); } });
+        if (!box.isEmpty()) list.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, station: st.userData.station });
+      }
+      this._colliders = list;
+      this._collidersAt = this._modelsVersion;
+    }
+    // the doors block you while they are closed
+    return this.door && this.door.angle < 0.6 ? [...this._colliders, { minX: -gap, maxX: gap, minZ: z - 0.1, maxZ: z + 0.1 }] : this._colliders;
+  }
+
+  /** Back to walking (on the floor, nobody seated). */
+  enterWalk() {
+    this.controls.enabled = false;
+    this.walker?.setEnabled(true);
+    this.walking = true;
+  }
+  /** Leave walking for a seat or a game camera: the orbit camera takes over from where you look. */
+  leaveWalk() {
+    if (!this.walking) return;
+    this.walking = false;
+    this.walker.setEnabled(false);
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    this.controls.target.copy(this.camera.position).addScaledVector(dir, 2);
+    this.controls.enabled = true;
+    this.entrance = null;
+  }
+  walkKey(code, down) { this.walker?.key(code, down); }
 
   addStation(id, group, { label, color, opts, position }) {
     group.position.copy(position);
@@ -347,6 +431,7 @@ export class CasinoRoom {
       const scene = await tryLoad(name);
       if (!scene || this.disposed) continue;
       targets.forEach((t, i) => swap(t, i === 0 ? scene : scene.clone(true)));
+      this._modelsVersion = (this._modelsVersion || 0) + 1; // table footprints changed: re-measure colliders
       console.info(`[casino] loaded assets/models/casino_${name}.glb`);
     }
   }
@@ -390,6 +475,7 @@ export class CasinoRoom {
     this.mats.floor.map = floorTexture(era);
     this.mats.floor.needsUpdate = true;
     this.mats.wall.color.set(r.wall);
+    this.mats.partition?.color.set(r.wall).offsetHSL(0, 0, 0.04);
     this.mats.trim.color.set(r.trim);
     this.mats.trim.emissive.set(r.trim);
     this.mats.felt.color.set(r.felt);
@@ -499,7 +585,8 @@ export class CasinoRoom {
     this._down = null;
     this._onMove = (e) => {
       const r = el.getBoundingClientRect();
-      this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      if (this.walker?.locked) this.pointer.set(0, 0); // mouse locked: you aim with the crosshair
+      else this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       this.pointerPx = { x: e.clientX - r.left, y: e.clientY - r.top };
       this.updateHover();
     };
@@ -513,6 +600,7 @@ export class CasinoRoom {
         this.activeGame.pick?.(this.raycaster);
         return;
       }
+      if (this.walking && !this.hovered && !this.walker.locked && !this.entrance) { this.walker.lock(); return; }
       if (this.hovered) {
         const { station, opts } = this.hovered.root.userData;
         const theme = this.hovered.cabinet?.userData.subTheme;
@@ -584,6 +672,7 @@ export class CasinoRoom {
   seat(station) {
     const crew = this.crews?.[station];
     if (!crew) return this.focus(station);
+    this.leaveWalk();
     const c = this.controls;
     this.saved ??= { fov: this.camera.fov, min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
     c.minDistance = 0.1; c.maxDistance = 5; c.minPolarAngle = 0.2; c.maxPolarAngle = Math.PI * 0.62; c.enableZoom = false;
@@ -602,6 +691,7 @@ export class CasinoRoom {
    * are hidden while you play.
    */
   lookFrom(eye, look) {
+    this.leaveWalk();
     const c = this.controls;
     this.saved ??= { fov: this.camera.fov, min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
     c.minDistance = 0.05; c.maxDistance = 6; c.minPolarAngle = 0.15; c.maxPolarAngle = Math.PI * 0.7; c.enableZoom = true;
@@ -612,33 +702,47 @@ export class CasinoRoom {
     this.applyViewShift();
   }
 
-  /** Walk the floor (WASD / arrows): f = forward/back, r = right/left, each -1..1. */
-  setMove(f, r) { this.move = { f, r }; }
+  /** The way in: the casino doors swing open and you walk through them. */
+  updateEntrance(dt) {
+    const e = this.entrance;
+    e.t += dt;
+    if (e.t > 1.0 && !e.opened) { e.opened = true; this.door.allow = true; this.door.forced = true; this.opts.onDoor?.(); }
+    if (e.t > 1.7 && !e.walked) { e.walked = true; this.walker.walkTo(new THREE.Vector3(0, EYE, this.foyer.z - 1.0), 2.4); }
+    if (e.walked && !this.walker.busy) this.entrance = null;
+  }
 
-  /** The station the floor prompt points at: the one under the cursor, else the closest one ahead. */
+  /** The station the floor prompt points at: the one you aim at (crosshair or cursor), else the closest one in front of you. */
   promptTarget() {
-    if (this.hovered) return { station: this.hovered.root.userData.station, theme: this.hovered.cabinet?.userData.subTheme || null, obj: this.hovered.root };
-    const t = this.controls.target, fwd = t.clone().sub(this.camera.position).setY(0).normalize();
-    let best = null, bestD = 7.5;
-    for (const [id, st] of Object.entries(this.stations)) {
-      const to = st.position.clone().sub(t).setY(0);
-      const d = to.length();
-      if (d > 1.5 && to.normalize().dot(fwd) < 0.2) continue; // behind you
-      if (d < bestD) { bestD = d; best = { station: id, theme: null, obj: st }; }
+    if (this.hovered) return { station: this.hovered.root.userData.station, theme: this.hovered.cabinet?.userData.subTheme || null, obj: this.hovered.root, aimed: true };
+    const p = this.camera.position, fwd = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    let best = null, bestD = 3.2;
+    for (const c of this.colliders()) {
+      if (!c.station) continue;
+      const cx = Math.max(c.minX, Math.min(c.maxX, p.x)), cz = Math.max(c.minZ, Math.min(c.maxZ, p.z));
+      const d = Math.hypot(cx - p.x, cz - p.z);
+      const to = new THREE.Vector3((c.minX + c.maxX) / 2 - p.x, 0, (c.minZ + c.maxZ) / 2 - p.z).normalize();
+      if (to.dot(fwd) < 0.25 || d > bestD) continue;
+      bestD = d; best = { station: c.station, theme: null, obj: this.stations[c.station] };
     }
     return best;
   }
 
-  /** Q: put the table you are looking at back in the middle of the view. */
+  /** F on the floor: turn to face the table in the prompt. Q at a table: back to the game's view. */
   recenter() {
     if (this.activeGame) { if (this.homeView) this.lookFrom(this.homeView.eye, this.homeView.look); return; }
+    if (!this.walking) return;
     const p = this.promptTarget();
-    if (p) this.focus(p.station);
+    if (!p) return;
+    const box = this.colliders().find((k) => k.station === p.station);
+    const look = box ? new THREE.Vector3((box.minX + box.maxX) / 2, 1.0, (box.minZ + box.maxZ) / 2) : p.obj.position.clone().setY(1);
+    if (p.obj !== this.stations[p.station]) p.obj.getWorldPosition(look).setY(1.3);
+    this.walker.faceTo(look);
   }
 
   updatePrompt() {
     if (!this.opts.onPrompt) return;
-    if (this.activeGame || this.seatedAt) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
+    if (this.activeGame || this.seatedAt || !this.walking || this.entrance) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
+    if (this.walker.locked) { this.pointer.set(0, 0); this.updateHover(); } // aim with the crosshair
     const p = this.promptTarget();
     if (!p) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
     const w = p.obj.position.clone().setY(p.obj.userData.labelY ? p.obj.userData.labelY - 0.55 : 1.8);
@@ -654,7 +758,6 @@ export class CasinoRoom {
   setPlaying(station, game) {
     this.activeGame = game || null;
     if (!game) { this.homeView = null; this.opts.onTip?.(null); }
-    this.move = null;
     this.seatedAt = game ? station : null;
     Object.entries(this.stations).forEach(([id, s]) => {
       s.userData.label.visible = !game;
@@ -677,15 +780,29 @@ export class CasinoRoom {
   }
 
   /** Leave the seat and go back to the free floor view. */
+  /** Get up from a table: you end up standing in front of it, walking again. */
   stand(which) {
-    const station = which || this.seatedAt;
-    if (!station) return;
+    const station = which || this.seatedAt || this.focused;
+    this.focused = null;
+    if (!station || this.walking) return;
     this.seatedAt = null;
     this.applyViewShift();
     const c = this.controls, s = this.saved;
-    if (s) { c.minDistance = s.min; c.maxDistance = s.max; c.minPolarAngle = s.minP; c.maxPolarAngle = s.maxP; c.enableZoom = s.zoom; c.minAzimuthAngle = s.minA; c.maxAzimuthAngle = s.maxA; this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); this.saved = null; }
-    const target = this.stations[station].position.clone().add(new THREE.Vector3(0, 1.2, 0));
-    this.flyTo = { t: 0, fromT: c.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: new THREE.Vector3(target.x * 0.6, 5.2, 9) };
+    if (s) { this.camera.fov = s.fov; this.camera.updateProjectionMatrix(); this.saved = null; }
+    c.minDistance = 0.01; c.maxDistance = 60; c.minPolarAngle = 0; c.maxPolarAngle = Math.PI; c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity; c.enableZoom = false;
+    const st = this.stations[station];
+    const box = this.colliders().find((k) => k.station === station);
+    const centre = box ? new THREE.Vector3((box.minX + box.maxX) / 2, 0, (box.minZ + box.maxZ) / 2) : st.position.clone();
+    const half = box ? Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) / 2 : 1.5;
+    const dir = this.camera.position.clone().sub(centre).setY(0);
+    if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
+    dir.normalize();
+    const spot = centre.clone().addScaledVector(dir, Math.min(half * 0.8 + 0.9, 3.2));
+    spot.x = Math.max(-ROOM.w / 2 + 0.8, Math.min(ROOM.w / 2 - 0.8, spot.x));
+    spot.z = Math.max(-ROOM.d / 2 + 0.8, Math.min(this.foyer.z - 0.7, spot.z));
+    spot.y = EYE;
+    const look = centre.clone().setY(1.0);
+    this.flyTo = { t: 0, fromT: c.target.clone(), toT: look, fromP: this.camera.position.clone(), toP: spot, walkAfter: true };
   }
 
   /** The dealer's dealing gesture (called on every dealt card while seated). */
@@ -694,6 +811,8 @@ export class CasinoRoom {
   focus(station) {
     const s = this.stations[station];
     if (!s) return;
+    this.leaveWalk();
+    this.focused = station;
     const target = s.position.clone().add(new THREE.Vector3(0, 1.2, 0));
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
     this.flyTo = { t: 0, fromT: this.controls.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: target.clone().add(dir.multiplyScalar(6)).setY(4.2) };
@@ -719,22 +838,19 @@ export class CasinoRoom {
       const e = 1 - Math.pow(1 - this.intro.t, 3);
       this.camera.position.lerpVectors(this.intro.from, this.intro.to, e);
     }
-    const m = this.move;
-    if (m && (m.f || m.r) && !this.activeGame && !this.seatedAt) {
-      this.intro = null; this.flyTo = null;
-      const fwd = this.controls.target.clone().sub(this.camera.position).setY(0).normalize();
-      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-      const d = fwd.multiplyScalar(m.f).add(right.multiplyScalar(m.r)).normalize().multiplyScalar(4.5 * Math.min(0.1, raw));
-      const tg = this.controls.target, hw = ROOM.w / 2 - 2, hd = ROOM.d / 2 - 2;
-      d.set(Math.max(-hw, Math.min(hw, tg.x + d.x)) - tg.x, 0, Math.max(-hd, Math.min(hd, tg.z + d.z)) - tg.z);
-      tg.add(d); this.camera.position.add(d);
+    const walkDt = Math.min(0.1, raw) * (this.timeScale || 1);
+    if (this.walking) {
+      if (this.entrance) this.updateEntrance(walkDt);
+      this.walker.update(walkDt);
     }
+    this.doors?.update(walkDt, this.camera.position);
     if ((this._promptT = (this._promptT || 0) + dt) > 0.08) { this._promptT = 0; this.updatePrompt(); }
     if (this.flyTo && this.flyTo.t < 1) {
-      this.flyTo.t = Math.min(1, this.flyTo.t + dt / 0.9);
+      this.flyTo.t = Math.min(1, this.flyTo.t + walkDt / 0.9);
       const e = 1 - Math.pow(1 - this.flyTo.t, 3);
       this.controls.target.lerpVectors(this.flyTo.fromT, this.flyTo.toT, e);
       this.camera.position.lerpVectors(this.flyTo.fromP, this.flyTo.toP, e);
+      if (this.flyTo.t >= 1 && this.flyTo.walkAfter) { this.camera.lookAt(this.flyTo.toT); this.flyTo = null; this.enterWalk(); }
     }
     this.animated.forEach((f) => f(dt, t));
     this.activeGame?.update?.(gameDt, t);
@@ -752,7 +868,7 @@ export class CasinoRoom {
       c.userData.life -= dt;
       if (c.userData.life <= 0) { this.scene.remove(c); this.coins.splice(i, 1); }
     }
-    this.controls.update();
+    if (!this.walking) this.controls.update();
     this.composer.render();
   }
 
@@ -760,6 +876,7 @@ export class CasinoRoom {
     this.disposed = true;
     Object.values(this.crews || {}).forEach((c) => c.dispose?.());
     this.renderer.setAnimationLoop(null);
+    this.walker?.dispose();
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);
     el.removeEventListener('pointerleave', this._onLeave);

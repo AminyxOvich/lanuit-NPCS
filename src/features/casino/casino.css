@@ -530,3 +530,15 @@
 .casino-root:not(.playing) .cz-tip { display: none; }
 @media (max-width: 720px) { .casino-root .floor-help { display: none; } }
 .casino-root .coins .inplay { margin-left: 6px; font: 600 11px system-ui, sans-serif; color: var(--c-text); opacity: .75; white-space: nowrap; }
+.casino-root .cz-prompt .cz-face { font: 600 13px system-ui, sans-serif; font-style: normal; opacity: .85; margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; }
+.casino-root .cz-prompt .cz-face kbd { min-width: 22px; height: 22px; font-size: 12px; }
+.casino-root .cz-cross {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; z-index: 4;
+  background: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); pointer-events: none; display: none;
+}
+.casino-root.fp-locked:not(.playing):not(.panel-open) .cz-cross { display: block; }
+.casino-root.fp-locked .dock { opacity: .35; }
+/* walking the floor: a slimmer dock so the room stays in view */
+.casino-root:not(.panel-open):not(.playing) .dock { padding: 6px 10px; gap: 8px; }
+.casino-root:not(.panel-open):not(.playing) .game-btn { flex-direction: row; min-width: 0; padding: 5px 9px; gap: 5px; }
+.casino-root:not(.panel-open):not(.playing) .era-switch button { padding: 3px 8px; }
