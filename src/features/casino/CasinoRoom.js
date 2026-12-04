@@ -202,6 +202,7 @@ export class CasinoRoom {
     this.entrance = null;
     this.scene.visible = false;
     this.opts.onPrompt?.(null);
+    if (this.baseFov) { this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix(); this.baseFov = null; } // the museum's own lens
     this.host.player.setEnabled(true);
     this.opts.onExit?.();
   }
@@ -665,25 +666,53 @@ export class CasinoRoom {
       if (this.walker?.locked || this.seatLocked()) this.pointer.set(0, 0); // mouse locked: you aim with the crosshair
       else this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       this.pointerPx = { x: e.clientX - r.left, y: e.clientY - r.top };
+      if (this._sliding && this._down) {
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const f = this.tableBar.slideFrac(this.raycaster, this._sliding);
+        if (f != null) this.opts.onBarAct?.(this._sliding.id, f);
+        return;
+      }
       this.updateHover();
     };
-    this._onDown = (e) => (this._down = { x: e.clientX, y: e.clientY });
+    this._onDown = (e) => {
+      this._down = { x: e.clientX, y: e.clientY };
+      this._sliding = null;
+      if (!this.inside || !this.activeGame || this.seatLocked()) return;
+      // pressing on a slider bar (poker raise): drag along it to set the amount
+      this._onMove(e);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const b = this.tableBar.hit(this.raycaster);
+      if (b?.wide && b.control.on !== false) { this._sliding = b; this.opts.onBarAct?.(b.id, b.frac); }
+    };
     // seated: mouse locked -> look around; cursor free -> drag to look
     this._onLookMove = (e) => {
-      if (!this.inside || !this.seatLook) return;
+      if (!this.inside || !this.seatLook || this._sliding) return;
       if (this.seatLocked()) this.seatTurn(e.movementX, e.movementY, 0.0022);
       else if (this._down && e.buttons & 1) this.seatTurn(e.movementX, e.movementY, 0.004);
     };
     document.addEventListener('mousemove', this._onLookMove);
+    // the scroll wheel zooms (lens), walking or seated; standing up / leaving puts the lens back
+    this._onWheel = (e) => {
+      if (!this.inside || this.controls.enabled) return;
+      e.preventDefault();
+      const cam = this.camera;
+      this.baseFov ??= cam.fov;
+      cam.fov = Math.max(20, Math.min(80, cam.fov * Math.exp(e.deltaY * 0.0012)));
+      cam.updateProjectionMatrix();
+    };
+    el.addEventListener('wheel', this._onWheel, { passive: false });
     this._onUp = (e) => {
       if (!this.inside) return;
+      if (this._sliding) { this._sliding = null; this._down = null; return; }
       if (!this._down || Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) > 6) return;
       this._onMove(e);
       if (this.activeGame) {
         // playing at a table: clicks go to the game (chips on the layout, slot buttons...)
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const b = this.tableBar.hit(this.raycaster);
-        if (b) { if (b.control.on !== false) this.opts.onBarAct?.(b.id); return; }
+        if (b) { if (b.control.on !== false) this.opts.onBarAct?.(b.id, b.frac); return; }
+        const bank = this.bankroll?.hit(this.raycaster);
+        if (bank) { if (bank.can && this.bankroll.pick(bank.value)) { this.opts.onBankPick?.(bank.value); } return; }
         // cursor free and nothing under it: the click takes the mouse back for looking around
         if (!this.seatLocked() && !this.activeGame.hoverInfo?.(this.raycaster)) { this.lockSeat(); return; }
         this.activeGame.pick?.(this.raycaster);
@@ -711,7 +740,8 @@ export class CasinoRoom {
       // GTA-style tooltip: what the thing under the cursor does, and its key
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const b = this.tableBar.hit(this.raycaster);
-      const tip = b ? `<b>${b.control.label}</b>${b.control.caps?.length ? ` · key ${b.control.caps.map((k) => `<kbd>${k}</kbd>`).join('')}` : ''}${b.control.on === false ? ' · not now' : ''}`
+      const bank = !b && this.bankroll ? this.bankroll.hit(this.raycaster) : null;
+      const tip = bank ? this.bankroll.tip(bank) : b ? `<b>${b.control.label}</b>${b.control.caps?.length ? ` · key ${b.control.caps.map((k) => `<kbd>${k}</kbd>`).join('')}` : ''}${b.control.on === false ? ' · not now' : ''}`
         : this.activeGame.hoverInfo?.(this.raycaster) || null;
       this.renderer.domElement.style.cursor = tip ? 'pointer' : 'grab';
       const el = this.renderer.domElement;
@@ -805,14 +835,31 @@ export class CasinoRoom {
    * The table surface you see at screen height ndcY (-1 bottom .. 1 top) from this seat: the first
    * table mesh along that line of sight, so what goes there is never hidden behind a rail. Or null.
    */
-  tableSpot(eye, look, ndcY = -0.62) {
+  tableSpot(eye, look, ndcY = -0.62, ndcX = 0, { flat = false } = {}) {
     const cam = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect || 1.6, 0.05, 20);
     cam.position.copy(eye); cam.lookAt(look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, ndcY), cam); rc.camera = cam;
+    const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(ndcX, ndcY), cam); rc.camera = cam;
     const hit = rc.intersectObjects(Object.values(this.stations), true)
       .find((h) => h.object.isMesh && !h.object.isSprite && h.object.visible && h.object.material?.visible !== false && !h.object.material?.transparent);
     if (!hit || eye.y - hit.point.y < 0.2 || eye.y - hit.point.y > 1.4) return null;
+    if (flat && hit.face && hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.95) return null; // a rail, not the felt
     return hit.point.clone().add(new THREE.Vector3(0, 0.03, 0));
+  }
+  /** Your money as chip stacks on the table (table3d/bankroll.js): to the right of your cards. */
+  setBankroll(bank, { ndcX = 0.34, ndcY = -0.34 } = {}) {
+    this.bankroll = bank;
+    const v = this.homeView;
+    if (!bank || !v) return;
+    let at = null;
+    // the first flat bit of table around that spot of the screen (never the rail or the floor)
+    const tries = [[0, 0], [0, 0.1], [-0.1, 0], [0, 0.2], [-0.15, 0.1], [0.1, 0.1], [-0.2, 0.2], [0, -0.1]];
+    for (const [dx, dy] of tries) { at = this.tableSpot(v.eye, v.look, ndcY + dy, ndcX + dx, { flat: true }); if (at && Math.abs(at.y - v.eye.y) < 1.3) break; at = null; }
+    if (!at) { // nothing to lie on (slot machine): hold it in front of you, lower right
+      const f = v.look.clone().sub(v.eye).normalize();
+      const right = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
+      at = v.eye.clone().addScaledVector(f, 0.78).addScaledVector(right, 0.42).add(new THREE.Vector3(0, -0.36, 0));
+    }
+    bank.placeAt(at.add(new THREE.Vector3(0, -0.028, 0)), v.eye);
   }
   seatLocked() { return document.pointerLockElement === this.renderer.domElement; }
   lockSeat() {
@@ -1011,6 +1058,7 @@ export class CasinoRoom {
     }
     this.animated.forEach((f) => f(dt, t));
     this.activeGame?.update?.(gameDt, t);
+    if (this.activeGame) this.bankroll?.update();
     if (!this.activeGame) this.cabinets?.forEach((c) => c.userData.idle?.(t));
     this.eraAnim?.(t, dt);
     if (this.oneShots) this.oneShots = this.oneShots.filter((f) => f(dt));
@@ -1037,7 +1085,7 @@ export class CasinoRoom {
       this.world.remove(this.scene); this.world.remove(this.tableBar.group);
       const el = this.renderer.domElement;
       el.removeEventListener('pointermove', this._onMove); el.removeEventListener('pointerleave', this._onLeave);
-      el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove); el.removeEventListener('pointerup', this._onUp);
+      el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove); el.removeEventListener('wheel', this._onWheel); el.removeEventListener('pointerup', this._onUp);
       window.removeEventListener('resize', this._onResize);
       this.controls.dispose();
       this.scene.traverse((o) => { o.geometry?.dispose(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; ms.forEach((m) => { m.map?.dispose(); m.dispose(); }); });
@@ -1047,7 +1095,7 @@ export class CasinoRoom {
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);
     el.removeEventListener('pointerleave', this._onLeave);
-    el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove);
+    el.removeEventListener('pointerdown', this._onDown); document.removeEventListener('mousemove', this._onLookMove); el.removeEventListener('wheel', this._onWheel);
     el.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('resize', this._onResize);
     this.controls.dispose();
