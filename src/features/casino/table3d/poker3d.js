@@ -1,0 +1,192 @@
+// Texas Hold'em at the 3D table. The engine, the regulars' personalities and the payouts are
+// games/holdem.js (unchanged rules, tested); this file only seats you at the 3D table instead of
+// showing the big panel: Hold'em runs in an off-screen host, every button becomes a key in the
+// key bar, Chrono's lines go to the status line, and the regulars' names, stacks and chat float
+// above their heads. Your two cards lie face up in front of you (tableCrew setMine).
+import * as THREE from 'three';
+import { mountHoldem } from '../games/holdem.js';
+import { textSprite } from './kit.js';
+
+const CREW = { 1: 0, 2: 2, 3: 1 }; // holdem seat -> tableCrew person (same map as holdem.js)
+
+export function createPoker3D(ctx) {
+  const { room, ui, sfx } = ctx;
+  const crew = room.crews?.poker;
+  if (!crew?.table) throw new Error('no 3D poker table');
+  room.seat('poker');
+  // closer than the 2D table's wide shot: your cards, the board and the regulars all fill the view
+  const view = { eye: crew.playerSeat.eye.clone().lerp(crew.playerSeat.look, 0.42), look: crew.playerSeat.look.clone() };
+  view.eye.y = crew.playerSeat.eye.y - 0.05; view.look.y -= 0.12;
+  room.lookFrom(view.eye, view.look);
+
+  // off-screen but laid out (holdem.js checks offsetParent before pressing a button)
+  const host = document.createElement('div');
+  host.className = 'he-host';
+  host.setAttribute('aria-hidden', 'true');
+  Object.assign(host.style, { position: 'absolute', left: '-10000px', top: '0', width: '900px', pointerEvents: 'none' });
+  (ctx.mount || document.body).appendChild(host);
+  const tableSfx = { ...sfx, card: () => { sfx.card(); room.dealerDeal(); } };
+  const game = mountHoldem(host, { economy: ctx.economy, sfx: tableSfx, toast: ctx.toast, celebrate: ctx.celebrate, showFact: () => {}, table: crew.table, get era() { return ctx.era; } });
+
+  const $ = (s) => host.querySelector(s);
+  const shown = (el) => !!el && !el.closest('.hidden') && !el.classList.contains('hidden');
+  const btn = (a) => host.querySelector(`[data-a="${a}"]`);
+  const usable = (a) => { const b = btn(a); return shown(b) && !b.disabled; };
+  const press = (a) => { if (usable(a)) btn(a).click(); };
+
+  // ---------- floating labels: each regular's name, stack and what they just said ----------
+  const sprites = new THREE.Group(); sprites.name = 'poker-hud'; room.scene.add(sprites);
+  const seats = [1, 2, 3].map((s) => {
+    const person = crew.npcs?.[CREW[s]];
+    const w = person ? person.seat.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
+    const tag = textSprite({ w: 640, h: 96, scale: 0.1 }); tag.position.copy(w).add(new THREE.Vector3(0, 1.42, 0));
+    const bubble = textSprite({ w: 900, h: 120, scale: 0.11 }); bubble.position.copy(w).add(new THREE.Vector3(0, 1.66, 0));
+    sprites.add(tag, bubble);
+    return { s, tag, bubble, person };
+  });
+  // the pot and your own line (stack · hand · odds), on the felt in front of you
+  const potTag = textSprite({ w: 512, h: 96, scale: 0.08 });
+  const meTag = textSprite({ w: 1024, h: 96, scale: 0.075 });
+  const A = crew.table.anchors?.() || { felt: view.look.y, pot: view.look.clone() };
+  potTag.position.copy(A.pot).add(new THREE.Vector3(0, 0.16, 0));
+  // where the lower middle of the screen meets the felt: your cards go there, your line just above
+  const cam = new THREE.PerspectiveCamera(room.camera.fov, room.camera.aspect || 1.6, 0.05, 50);
+  cam.position.copy(view.eye); cam.lookAt(view.look); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(0, -0.56), cam);
+  const hit = rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -A.felt), new THREE.Vector3());
+  if (hit) { crew.table.mineAt?.(hit); meTag.position.copy(hit).add(new THREE.Vector3(0, 0.2, 0)); }
+  else meTag.position.copy(view.look);
+  sprites.add(potTag, meTag);
+
+  // ---------- reading the host ----------
+  let dirty = true, buyIdx = -1;
+  const mo = new MutationObserver(() => { dirty = true; });
+  mo.observe(host, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'disabled'] });
+  const scratch = document.createElement('div');
+  const plain = (html) => { scratch.innerHTML = html.replace(/<br\s*\/?>/gi, ' · '); return scratch.textContent.replace(/\s+/g, ' ').trim(); };
+  const text = (sel) => ($(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+  const buyins = () => [...host.querySelectorAll('[data-buyin]')];
+  const phase = () => {
+    if (shown($('.he-lobby'))) return 'lobby';
+    if ($('.he-actions')?.classList.contains('live')) return shown($('.he-raisebox')) ? 'raise' : 'turn';
+    if (shown($('.he-after'))) return 'after';
+    return 'wait';
+  };
+
+  function sync() {
+    dirty = false;
+    const ph = phase();
+    // status line: the result banner when there is one, otherwise Chrono
+    const banner = $('.he-banner');
+    if (ph === 'lobby') {
+      const b = buyins();
+      if (!b.length) ui.status(text('.he-buyin') || 'Not enough tokens for a buy-in', 'bad');
+      else { if (buyIdx < 0 || buyIdx >= b.length) buyIdx = Math.max(0, b.findIndex((x) => x.classList.contains('spin'))); ui.status(`Buy-in ${b[buyIdx].dataset.buyin} tokens · blinds ${text(`[data-buyin="${b[buyIdx].dataset.buyin}"] small`).replace('blinds ', '')} · everyone has a tell`, ''); }
+    } else if (banner && banner.classList.contains('show')) ui.status(text('.he-banner'), banner.classList.contains('good') ? 'win' : banner.classList.contains('bad') ? 'lose' : '');
+    else ui.status(text('.he-chrono-text'), ph === 'turn' || ph === 'raise' ? 'turn' : '');
+    // labels
+    const atTable = ph !== 'lobby';
+    seats.forEach(({ s, tag, bubble }) => {
+      const el = host.querySelector(`.he-seat[data-seat="${s}"]`);
+      if (!el || !atTable) { tag.userData.set(''); bubble.userData.set(''); return; }
+      const name = text(`.he-seat[data-seat="${s}"] .he-id b`), st = text(`.he-seat[data-seat="${s}"] .he-st`);
+      const bet = text(`.he-seat[data-seat="${s}"] .he-bet`), badge = text(`.he-seat[data-seat="${s}"] .he-badge`);
+      const folded = el.classList.contains('folded'), turn = el.classList.contains('turn'), win = el.classList.contains('winner');
+      tag.userData.set(`${badge ? `[${badge}] ` : ''}${name} · ${st}${bet ? ` · in ${bet}` : ''}${folded ? ' · folded' : ''}`, {
+        color: win ? '#7dffb2' : folded ? '#9aa' : turn ? '#111' : '#fff', bg: turn ? 'rgba(127,243,255,.92)' : 'rgba(8,10,16,.82)',
+      });
+      const b = el.querySelector('.he-bubble');
+      bubble.userData.set(b?.classList.contains('show') ? plain(b.innerHTML) : '', { color: '#111', bg: 'rgba(255,255,255,.95)', border: 'rgba(0,0,0,.3)' });
+    });
+    const pot = text('.he-pot b');
+    potTag.userData.set(atTable && +pot ? `POT ${pot}` : '', { color: '#ffd76a' });
+    const mine = [text('.he-mybadge') && `[${text('.he-mybadge')}]`, text('.he-mystack'), text('.he-mybet'), text('.he-myhand')].filter(Boolean).join(' · ');
+    meTag.userData.set(atTable ? `You · ${mine}` : '', { color: '#fff', bg: ph === 'turn' || ph === 'raise' ? 'rgba(20,60,40,.9)' : 'rgba(8,10,16,.82)' });
+    ui.refresh();
+  }
+
+  function slide(dir) {
+    const s = $('.he-slider');
+    if (!s) return;
+    s.value = Math.max(+s.min, Math.min(+s.max, +s.value + dir * (+s.step || 1)));
+    s.dispatchEvent(new Event('input'));
+    sfx.chip?.();
+  }
+
+  const api = {
+    title: "Texas Hold'em",
+    controls() {
+      const ph = phase();
+      const b = buyins();
+      const coachOn = !btn('coach')?.classList.contains('off');
+      const common = [{ id: 'coach', caps: ['K'], keys: ['k'], label: `Coach ${coachOn ? 'on' : 'off'}`, on: ph !== 'lobby', active: coachOn }];
+      if (ph === 'lobby') {
+        return [
+          { id: 'sit', caps: ['Space'], keys: [' ', 'Enter'], label: b.length ? `Sit down · ${b[buyIdx]?.dataset.buyin ?? ''}` : 'Sit down', on: b.length > 0 },
+          { id: 'buyDown', caps: ['↓'], keys: ['ArrowDown', 'ArrowLeft'], label: 'Buy-in −', on: buyIdx > 0 },
+          { id: 'buyUp', caps: ['↑'], keys: ['ArrowUp', 'ArrowRight'], label: 'Buy-in +', on: buyIdx < b.length - 1 },
+        ];
+      }
+      if (ph === 'raise') {
+        return [
+          { id: 'confirm', caps: ['Enter'], keys: ['Enter', ' ', 'r'], label: text('[data-a="confirm"]') || 'Confirm', on: true, active: true },
+          { id: 'less', caps: ['↓'], keys: ['ArrowDown', 'ArrowLeft'], label: 'Less', on: true },
+          { id: 'more', caps: ['↑'], keys: ['ArrowUp', 'ArrowRight'], label: 'More', on: true },
+          { id: 'p1', caps: ['1'], label: 'Min', on: true }, { id: 'p2', caps: ['2'], label: '½ pot', on: true },
+          { id: 'p3', caps: ['3'], label: 'Pot', on: true }, { id: 'p4', caps: ['4'], label: 'All-in', on: true },
+          { id: 'cancel', caps: ['Bksp'], keys: ['Backspace', 'x'], label: 'Back', on: true },
+        ];
+      }
+      const turn = ph === 'turn';
+      const after = ph === 'after';
+      return [
+        { id: 'fold', caps: ['F'], keys: ['f'], label: 'Fold', on: turn && usable('fold'), hidden: after },
+        { id: 'call', caps: ['C'], keys: ['c'], label: turn ? text('[data-a="call"]') : 'Check / Call', on: turn && usable('call'), hidden: after },
+        { id: 'raise', caps: ['R'], keys: ['r'], label: turn ? text('[data-a="raise"]') : 'Raise', on: turn && usable('raise'), hidden: after },
+        { id: 'next', caps: ['Space'], keys: [' ', 'Enter'], label: 'Next hand', on: after && usable('next'), hidden: !after },
+        { id: 'cashout', caps: ['O'], keys: ['o'], label: 'Cash out', on: after && usable('cashout'), hidden: !after },
+        ...common,
+      ];
+    },
+    act(id) {
+      const b = buyins();
+      switch (id) {
+        case 'sit': if (b[buyIdx]) b[buyIdx].click(); break;
+        case 'buyDown': buyIdx = Math.max(0, buyIdx - 1); sfx.click?.(); break;
+        case 'buyUp': buyIdx = Math.min(b.length - 1, buyIdx + 1); sfx.click?.(); break;
+        case 'less': slide(-1); break;
+        case 'more': slide(1); break;
+        case 'p1': case 'p2': case 'p3': case 'p4': host.querySelector(`[data-p="${['min', 'half', 'pot', 'all'][+id[1] - 1]}"]`)?.click(); break;
+        default: press(id);
+      }
+      sync();
+    },
+    onDigit(d) { if (phase() === 'raise' && d >= '1' && d <= '4') api.act(`p${d}`); },
+    hoverInfo(ray) {
+      const hit = ray.intersectObjects(seats.map((x) => x.person?.seat).filter(Boolean), true)[0];
+      if (!hit) return null;
+      const seat = seats.find((x) => { for (let o = hit.object; o; o = o.parent) if (o === x.person?.seat) return true; return false; });
+      if (!seat || phase() === 'lobby') return seat ? `<b>${text(`.he-seat[data-seat="${seat.s}"] .he-id b`)}</b> · a regular` : null;
+      const el = `.he-seat[data-seat="${seat.s}"]`;
+      return `<b>${text(`${el} .he-id b`)}</b> · ${text(`${el} .he-st`)}<br>click to tease them`;
+    },
+    pick(ray) {
+      // click a regular: they tell you how they feel about the hand (just for fun)
+      const hit = ray.intersectObjects(seats.map((x) => x.person?.seat).filter(Boolean), true)[0];
+      if (!hit) return false;
+      const seat = seats.find((x) => { let o = hit.object; while (o) { if (o === x.person?.seat) return true; o = o.parent; } return false; });
+      if (seat) { seat.person.who.react?.('glasses'); seat.bubble.userData.set(['Eyes on your own cards.', 'You looking at me?', 'Nice try.'][Math.floor(Math.random() * 3)], { color: '#111', bg: 'rgba(255,255,255,.95)' }); setTimeout(() => { dirty = true; }, 1800); }
+      return true;
+    },
+    update() { if (dirty) sync(); },
+    setDeck() {},
+    destroy() {
+      mo.disconnect();
+      game.destroy(); // refunds or cashes out the stake, like leaving the 2D table
+      host.remove();
+      room.scene.remove(sprites);
+      sprites.traverse((o) => { o.material?.map?.dispose(); o.material?.dispose(); });
+    },
+  };
+  return api;
+}

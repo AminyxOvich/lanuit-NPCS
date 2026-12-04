@@ -20,17 +20,20 @@ can preview the skins of earlier eras from the dock; later ones stay locked.
 2026–2046 are labelled *Scenario*.
 
 ## Playing at the 3D tables (`table3d/`)
-When WebGL works, every game is played in the 3D room itself, not in a panel. Click a table or
-press **1** slots, **2** roulette, **3** blackjack, **4** poker. The camera takes your seat; drag to
-look around, **Esc** stands you up, **I** shows the history fact card, **M** mutes. The key bar at
-the bottom lists every action with its key (and the buttons work with a mouse or a finger).
+When WebGL works, every game is played in the 3D room itself, not in a panel. On the floor, walk
+with **WASD** (or the arrows) and drag to look around; a "**E** Play …" prompt floats over the table
+you face or point at, **E** sits you down, **Q** turns you to face it, **1-4** jump straight to slots,
+roulette, blackjack, poker. At a table, **Esc** stands you up, **Q** recenters the view after you
+looked around, **I** shows the history fact card, **M** mutes. The key bar at the bottom lists every
+action with its key, and hovering anything clickable shows a tooltip with what it does and its key
+(roulette cells show their payout).
 
 | Table | What happens in 3D | Keys |
 |---|---|---|
 | Slots (`slots3d.js`) | 3 detailed cabinets (pedestal, LED strips, chrome bezel, glass, credit display, button deck, lever, arched topper with chasing bulbs). 5 drum reels really spin and stop on the result; paylines glow on the glass; the jackpot wheel pops out of the topper. | Space spin · ↑↓ bet · ← → machine · A auto ×10 · T turbo · click SPIN / BET / AUTO on the deck |
 | Roulette (`roulette3d.js`) | Wooden bowl with ball track and diamonds, rotor with 37 pockets and chrome frets, turret. The ball circles, drops, bounces over the frets and lands in the winning pocket. Chips stack on the printed layout, a dolly marks the number, a board shows the last numbers. Chrono is the croupier. | Space spin / rebet · ↑↓ chip · R B O V L H outside bets · Z X C dozens · digits + Enter straight-up · ⌫ undo · Del clear · click the layout |
-| Blackjack (`blackjack3d.js`) | You sit facing Chrono. Cards come out of the shoe onto the felt (era deck faces), chips sit in your betting circle, wins are paid from the rack. | Space deal · ↑↓ bet · H hit · S stand · D double · P split |
-| Poker (`games/holdem.js`, from PR 3) | Texas Hold'em against Grandma Rosa, Lucky Lou and Ace Nakamura, with tells; Chrono deals. | F fold · C check/call · R raise · Enter confirm · Space next hand |
+| Blackjack (`blackjack3d.js`) | You sit facing Chrono with three regulars (Mia, Theo, Sam) who play their own hands with basic strategy, chat and react (play money, never your tokens). Cards come out of the shoe onto the felt (era deck faces), chips sit in the betting circles, wins are paid from the rack. | Space deal · ↑↓ bet · H hit · S stand · D double · P split |
+| Poker (`poker3d.js` around `games/holdem.js`) | Texas Hold'em against Grandma Rosa, Lucky Lou and Ace Nakamura, with tells; Chrono deals. Played at the 3D table: your two cards lie on the felt, names, stacks and chat float over the regulars, the pot is labelled. | ↑↓ buy-in · Space sit · F fold · C check/call · R raise (↑↓ amount, 1-4 presets, Enter confirm, ⌫ back) · Space next hand · O cash out · K coach |
 
 Everything is code-drawn (no new asset files). The 2D panels in `games/` stay as the fallback
 when WebGL is not available. Leaving a table mid-round refunds that round's open stake.
@@ -39,7 +42,9 @@ when WebGL is not available. Leaving a table mid-round refunds that round's open
 Every finished round calls `onCasinoResult` exactly once with the **net** result:
 `net > 0 → { won: true, reward: net, bet }`, `net < 0 → { won: false, reward: 0, bet: loss }`,
 push or leaving mid-hand → `{ won: false, reward: 0, bet: 0 }`. While a round runs, its stake is held
-locally so it can't be bet twice; the store only changes through progression.js.
+locally so it can't be bet twice (the HUD shows it as "+N on the table" next to the balance); the
+store only changes through progression.js. A slot payout smaller than the bet is shown as
+"Paid 8 on a 10 bet: -2 overall", never as a win.
 
 ## Assets in use (CC-BY 4.0, credited in docs/ASSET_CREDITS.md and in the casino panel)
 - Cards: Oxygen3D "Game Ready Playing Card Asset Pack", cut into 4 sprite sheets in `public/assets/casino/cards/`

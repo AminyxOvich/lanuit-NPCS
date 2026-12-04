@@ -256,7 +256,7 @@ function makeTableApi(room, station, L, npcSeats, playerSeat, people, crew) {
   };
   const cardGeo = new THREE.PlaneGeometry(0.12, 0.168); // ~1.6x real size, readable from your seat
   const newCard = () => {
-    const m = new THREE.Mesh(cardGeo, new THREE.MeshStandardMaterial({ map: texture(null), roughness: 0.55, transparent: true }));
+    const m = new THREE.Mesh(cardGeo, new THREE.MeshStandardMaterial({ map: texture(null), color: 0xd6d6d6, roughness: 0.7, transparent: true })); // slightly grey: no glare
     m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.visible = false; props.add(m);
     return m;
   };
@@ -282,6 +282,9 @@ function makeTableApi(room, station, L, npcSeats, playerSeat, people, crew) {
     m.rotation.z = boardYaw;
     return m;
   });
+  // your own two cards, face up in front of you (the 3D poker table has no 2D panel)
+  const mineBase = playerSeat.clone().setY(0).addScaledVector(toYou, -0.62).setY(y);
+  const mine = [-1, 1].map((k) => { const m = newCard(); m.userData.home = mineBase.clone().addScaledVector(across, 0.07 * k); m.rotation.z = boardYaw - 0.08 * k; return m; });
   // pot: a stack of chips
   const chipGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.008, 20);
   const chipMats = [0xc0262d, 0x1d3f8a, 0x1f7a3a, 0x111111, 0xd4af37].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0.2 }));
@@ -315,7 +318,22 @@ function makeTableApi(room, station, L, npcSeats, playerSeat, people, crew) {
     react(i, kind) { people[i]?.who.react(kind); },
     reactAll(kind, except = []) { people.forEach((p, i) => !except.includes(i) && p.seat.visible && p.who.react(kind)); },
     npcPresent(i, on) { if (people[i]) people[i].seat.visible = on; },
-    newHand() { applyY(); holes.forEach((h) => h.cards.forEach((m) => { m.visible = false; m.userData.face = null; m.scale.x = 1; })); board.forEach((m) => (m.visible = false)); api.setPot(0); },
+    newHand() { applyY(); holes.forEach((h) => h.cards.forEach((m) => { m.visible = false; m.userData.face = null; m.scale.x = 1; })); board.forEach((m) => (m.visible = false)); mine.forEach((m) => { m.visible = false; m.userData.face = null; }); api.setPot(0); },
+    setMine(cards) {
+      mine.forEach((m, k) => {
+        if (!cards[k]) { m.visible = false; m.userData.face = null; return; }
+        if (m.visible && m.userData.face === cards[k]) return;
+        m.userData.face = cards[k]; place(m, cards[k], false); drop(m);
+      });
+    },
+    /** Move your two cards (world point on the felt, e.g. under a closer camera) */
+    mineAt(world) {
+      const l = props.worldToLocal(world.clone());
+      mine.forEach((m, k) => { m.userData.home = new THREE.Vector3(l.x, y, l.z).addScaledVector(across, 0.07 * (k ? 1 : -1)); if (m.visible) m.position.copy(m.userData.home); });
+    },
+    /** World positions the 3D HUD hangs labels on (felt height is measured first). */
+    anchors() { applyY(); return { felt: props.localToWorld(centre.clone()).y, pot: pot.getWorldPosition(new THREE.Vector3()) }; },
+    muckMine() { mine.forEach((m) => { if (!m.visible) return; tween(0.4, (k) => { m.material.opacity = 1 - k * 0.65; }); }); },
     setHole(i, n) { holes[i]?.cards.forEach((m, k) => { if (k < n && !m.visible) { place(m, null, false); drop(m); } }); },
     foldHole(i) {
       holes[i]?.cards.forEach((m) => {
@@ -399,6 +417,7 @@ export function addTableCrew(room, kind, { npcs = 3, looks = null } = {}) {
   return {
     dealer,
     table,
+    npcs: people, // [{ seat, who }]: blackjack3d.js deals these regulars in as bots
     playerSeat: { eye: station.localToWorld(eyeLocal), look: station.localToWorld(lookLocal), fov: L.fov },
     dispose() { table?.dispose(); },
   };

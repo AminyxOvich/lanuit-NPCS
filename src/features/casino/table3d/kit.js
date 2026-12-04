@@ -124,7 +124,7 @@ function drawnFace(card) {
  */
 export function createCardFactory() {
   const geo = new THREE.BoxGeometry(CARD.w, CARD.t, CARD.h);
-  const edge = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xcfcabd, roughness: 0.7 });
   let deck = null, deckUrl = null;
   const made = new Set();
 
@@ -147,7 +147,7 @@ export function createCardFactory() {
 
   return {
     make(card) {
-      const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0 });
+      const mat = () => new THREE.MeshStandardMaterial({ color: 0xd6d6d6, roughness: 0.7, metalness: 0 }); // slightly grey: no glare
       const m = new THREE.Mesh(geo, [edge, edge, mat(), mat(), edge, edge]);
       m.castShadow = true; m.receiveShadow = true;
       m.userData.card = card;

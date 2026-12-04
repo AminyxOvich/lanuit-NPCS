@@ -89,7 +89,9 @@ function labelSprite(text, color = '#fff', scale = 1) {
 }
 
 export class CasinoRoom {
-  constructor(container, { onSelect, onHover } = {}) {
+  constructor(container, opts = {}) {
+    const { onSelect, onHover } = opts;
+    this.opts = opts; // onSelect, onHover, onPrompt (floor), onTip (at a table)
     this.container = container;
     this.onSelect = onSelect || (() => {});
     this.onHover = onHover || (() => {});
@@ -399,7 +401,8 @@ export class CasinoRoom {
     this.keyLight.color.set(r.key);
     this.keyLight.intensity = r.keyIntensity;
     this.stationLights.forEach((l, i) => l.color.set(i % 2 ? r.accent : r.key));
-    this.bloom.strength = eraId === 1 ? 0.45 : 0.75;
+    this.bloom.strength = this._bloomStrength = eraId === 1 ? 0.45 : 0.75;
+    if (this.activeGame) this.bloom.strength *= 0.6;
 
     const signTex = canvasTex(1024, 200, (c, w, h) => {
       c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -497,6 +500,7 @@ export class CasinoRoom {
     this._onMove = (e) => {
       const r = el.getBoundingClientRect();
       this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.pointerPx = { x: e.clientX - r.left, y: e.clientY - r.top };
       this.updateHover();
     };
     this._onDown = (e) => (this._down = { x: e.clientX, y: e.clientY });
@@ -517,6 +521,8 @@ export class CasinoRoom {
       }
     };
     this._onResize = () => this.resize();
+    this._onLeave = () => { this.pointerPx = null; this.opts.onTip?.(null); };
+    el.addEventListener('pointerleave', this._onLeave);
     el.addEventListener('pointermove', this._onMove);
     el.addEventListener('pointerdown', this._onDown);
     el.addEventListener('pointerup', this._onUp);
@@ -524,7 +530,14 @@ export class CasinoRoom {
   }
 
   updateHover() {
-    if (this.activeGame) { this.renderer.domElement.style.cursor = this.activeGame.pick ? 'pointer' : 'grab'; return; }
+    if (this.activeGame) {
+      // GTA-style tooltip: what the thing under the cursor does, and its key
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const tip = this.activeGame.hoverInfo?.(this.raycaster) || null;
+      this.renderer.domElement.style.cursor = tip ? 'pointer' : 'grab';
+      this.opts.onTip?.(tip, this.pointerPx);
+      return;
+    }
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
     const root = hit?.object.userData.stationRoot || null;
@@ -595,18 +608,62 @@ export class CasinoRoom {
     c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
     this.intro = null;
     this.flyTo = { t: 0, fromT: c.target.clone(), toT: look.clone(), fromP: this.camera.position.clone(), toP: eye.clone() };
+    this.homeView = { eye: eye.clone(), look: look.clone() }; // Q comes back here
     this.applyViewShift();
+  }
+
+  /** Walk the floor (WASD / arrows): f = forward/back, r = right/left, each -1..1. */
+  setMove(f, r) { this.move = { f, r }; }
+
+  /** The station the floor prompt points at: the one under the cursor, else the closest one ahead. */
+  promptTarget() {
+    if (this.hovered) return { station: this.hovered.root.userData.station, theme: this.hovered.cabinet?.userData.subTheme || null, obj: this.hovered.root };
+    const t = this.controls.target, fwd = t.clone().sub(this.camera.position).setY(0).normalize();
+    let best = null, bestD = 7.5;
+    for (const [id, st] of Object.entries(this.stations)) {
+      const to = st.position.clone().sub(t).setY(0);
+      const d = to.length();
+      if (d > 1.5 && to.normalize().dot(fwd) < 0.2) continue; // behind you
+      if (d < bestD) { bestD = d; best = { station: id, theme: null, obj: st }; }
+    }
+    return best;
+  }
+
+  /** Q: put the table you are looking at back in the middle of the view. */
+  recenter() {
+    if (this.activeGame) { if (this.homeView) this.lookFrom(this.homeView.eye, this.homeView.look); return; }
+    const p = this.promptTarget();
+    if (p) this.focus(p.station);
+  }
+
+  updatePrompt() {
+    if (!this.opts.onPrompt) return;
+    if (this.activeGame || this.seatedAt) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
+    const p = this.promptTarget();
+    if (!p) { if (this._prompt) { this._prompt = null; this.opts.onPrompt(null); } return; }
+    const w = p.obj.position.clone().setY(p.obj.userData.labelY ? p.obj.userData.labelY - 0.55 : 1.8);
+    if (p.obj !== this.stations[p.station]) p.obj.getWorldPosition(w).add(new THREE.Vector3(0, 2.3, 0));
+    const v = w.project(this.camera);
+    if (v.z > 1) { this.opts.onPrompt(null); this._prompt = null; return; }
+    const el = this.renderer.domElement;
+    this._prompt = p;
+    this.opts.onPrompt({ ...p, x: (v.x * 0.5 + 0.5) * el.clientWidth, y: (-v.y * 0.5 + 0.5) * el.clientHeight });
   }
 
   /** Enter or leave play mode for a station. */
   setPlaying(station, game) {
     this.activeGame = game || null;
+    if (!game) { this.homeView = null; this.opts.onTip?.(null); }
+    this.move = null;
     this.seatedAt = game ? station : null;
     Object.entries(this.stations).forEach(([id, s]) => {
       s.userData.label.visible = !game;
       s.traverse((o) => { if (o.userData.decor) o.visible = !(game && id === station); });
     });
     if (game) this.crews?.[station]?.dealer.lookAt(this.camera.position);
+    // white cards under table lights must not bloom: raise the glow threshold while playing
+    this.bloom.threshold = game ? 0.97 : 0.82;
+    this.bloom.strength = game ? this._bloomStrength * 0.6 : this._bloomStrength;
     this.applyViewShift();
   }
 
@@ -662,6 +719,17 @@ export class CasinoRoom {
       const e = 1 - Math.pow(1 - this.intro.t, 3);
       this.camera.position.lerpVectors(this.intro.from, this.intro.to, e);
     }
+    const m = this.move;
+    if (m && (m.f || m.r) && !this.activeGame && !this.seatedAt) {
+      this.intro = null; this.flyTo = null;
+      const fwd = this.controls.target.clone().sub(this.camera.position).setY(0).normalize();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const d = fwd.multiplyScalar(m.f).add(right.multiplyScalar(m.r)).normalize().multiplyScalar(4.5 * Math.min(0.1, raw));
+      const tg = this.controls.target, hw = ROOM.w / 2 - 2, hd = ROOM.d / 2 - 2;
+      d.set(Math.max(-hw, Math.min(hw, tg.x + d.x)) - tg.x, 0, Math.max(-hd, Math.min(hd, tg.z + d.z)) - tg.z);
+      tg.add(d); this.camera.position.add(d);
+    }
+    if ((this._promptT = (this._promptT || 0) + dt) > 0.08) { this._promptT = 0; this.updatePrompt(); }
     if (this.flyTo && this.flyTo.t < 1) {
       this.flyTo.t = Math.min(1, this.flyTo.t + dt / 0.9);
       const e = 1 - Math.pow(1 - this.flyTo.t, 3);
@@ -694,6 +762,7 @@ export class CasinoRoom {
     this.renderer.setAnimationLoop(null);
     const el = this.renderer.domElement;
     el.removeEventListener('pointermove', this._onMove);
+    el.removeEventListener('pointerleave', this._onLeave);
     el.removeEventListener('pointerdown', this._onDown);
     el.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('resize', this._onResize);

@@ -397,8 +397,10 @@ export function createSlots3D(ctx, opts = {}) {
       const big = total >= bet * 10;
       sfx.win(big); flash(big ? 2.4 : 1.2);
       if (big) ctx.celebrate(total);
-      ui.status(`${big ? 'BIG WIN' : 'WIN'} +${total}${label ? ` · ${label}` : ''}`, 'good');
-      lcd(big ? 'BIG WIN!' : 'WINNER');
+      // pays back less than the bet = still a loss overall: say it, so the balance never surprises
+      const net = total - bet;
+      if (net < 0) { ui.status(`Paid ${total} on a ${bet} bet: ${net} overall${label ? ` · ${label}` : ''}`, ''); lcd(`PAID ${total}`); }
+      else { ui.status(`${big ? 'BIG WIN' : net ? 'WIN' : 'Bet back'} ${net ? `+${net}` : `${total}`} (paid ${total})${label ? ` · ${label}` : ''}`, net ? 'good' : ''); lcd(big ? 'BIG WIN!' : net ? 'WINNER' : 'BET BACK'); }
     } else { ui.status('No win this time'); lcd('Press Space to spin'); }
     spinning = false; ui.refresh();
     if (auto > 0 && !dead) { auto--; ui.refresh(); setTimeout(() => !dead && spin(), turbo ? 350 : 800); }
@@ -432,6 +434,19 @@ export function createSlots3D(ctx, opts = {}) {
       if (id === 'next') return switchCab(1);
       if (id === 'auto') { press('auto'); auto = auto ? 0 : 10; ui.refresh(); if (auto && !spinning) spin(); return; }
       if (id === 'turbo') { turbo = !turbo; return ui.refresh(); }
+    },
+    hoverInfo(raycaster) {
+      const hit = raycaster.intersectObjects(cabs, true)[0];
+      if (!hit) return null;
+      let o = hit.object, c = null;
+      while (o) { if (cabs.includes(o)) { c = o; break; } o = o.parent; }
+      if (c && c !== cab()) return `<b>${THEMES[c.userData.theme].name}</b> · click or <kbd>←</kbd><kbd>→</kbd> to switch machine`;
+      const b = cab().userData.buttons;
+      if (hit.object === b.betUp) return `<b>Bet +</b> · now ${BETS[betIdx]} · <kbd>↑</kbd>`;
+      if (hit.object === b.betDown) return `<b>Bet −</b> · now ${BETS[betIdx]} · <kbd>↓</kbd>`;
+      if (hit.object === b.auto) return `<b>Autoplay</b> 10 spins · <kbd>A</kbd>`;
+      if (hit.object === b.spin) return `<b>Spin</b> for ${BETS[betIdx]} · <kbd>Space</kbd>`;
+      return `<b>${theme().name}</b> · click to spin (${BETS[betIdx]}) · <kbd>Space</kbd>`;
     },
     pick(raycaster) {
       // click the SPIN button, the lever, or another cabinet

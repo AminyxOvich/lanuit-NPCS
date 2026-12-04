@@ -86,7 +86,7 @@ export function createBlackjack3D(ctx) {
 
   frame.add(feltPrint());
   // a soft light over the playing area so the cards read well in the darker eras
-  const lamp = new THREE.PointLight(0xfff4e0, 2.2, 2.6, 1.6); lamp.position.copy(P(0, 1.15, 0.9)); frame.add(lamp);
+  const lamp = new THREE.PointLight(0xfff4e0, 1.1, 2.6, 1.6); lamp.position.copy(P(0, 1.15, 0.9)); frame.add(lamp);
   const shoe = shoeMesh(); shoe.position.copy(P(0.46, D - 0.78)); shoe.rotation.y = 0.5; frame.add(shoe);
   const rack = chipRack(); rack.position.copy(P(0, D - 0.62)); frame.add(rack);
   const SHOE_OUT = P(0.42, D - 0.92, 0.09);
@@ -106,6 +106,70 @@ export function createBlackjack3D(ctx) {
   ghost.position.copy(P(-0.2, 0.72, 0.03)); frame.add(ghost);
   let ghostStack = null;
   const dealerLbl = textSprite({ scale: 0.055 }); dealerLbl.position.copy(P(0, D - 0.95, 0.16)); frame.add(dealerLbl);
+
+  // ---------- the regulars play too (play money, they never touch your tokens) ----------
+  const BOT_NAMES = ['Mia', 'Theo', 'Sam'];
+  const BOT_LINES = {
+    hit: ['Hit me.', 'One more.', 'Card, please.'], stand: ['I\u2019ll stand.', 'Good here.', 'Stay.'],
+    double: ['Double down!', 'Let\u2019s double it.'], bust: ['Ugh, bust.', 'Too many…', 'Argh!'],
+    win: ['Yes!', 'Pay me!', 'Nice.'], lose: ['Not again.', 'House wins…', 'Hmm.'], bj: ['BLACKJACK!', 'Natural 21!'],
+    youWin: ['Nice hand!', 'Lucky you.'], youBust: ['Ouch.', 'Happens to all of us.'],
+  };
+  const line = (k) => { const a = BOT_LINES[k]; return a[Math.floor(Math.random() * a.length)]; };
+  const centreL = P(0, (D - 0.95 + 0.92) / 2);
+  const bots = (crew.npcs || []).map((n, i) => {
+    const w = n.seat.getWorldPosition(new THREE.Vector3());
+    const local = frame.worldToLocal(w.clone()).setY(0);
+    const dir = centreL.clone().sub(local).setY(0).normalize();
+    const b = {
+      name: BOT_NAMES[i % 3], who: n.who, local, dir, rotY: Math.atan2(-dir.x, -dir.z),
+      spot: local.clone().addScaledVector(dir, 0.6), betSpot: local.clone().addScaledVector(dir, 0.42),
+      side: new THREE.Vector3(-dir.z, 0, dir.x), cards: [], meshes: [], bet: 0, stack: null, label: textSprite({ scale: 0.06 }),
+      bubble: textSprite({ w: 640, h: 128, scale: 0.07 }), bubbleT: null,
+    };
+    b.label.position.copy(b.spot).add(new THREE.Vector3(0, 0.12, 0)); frame.add(b.label);
+    b.bubble.position.copy(frame.worldToLocal(w.clone().add(new THREE.Vector3(0, 1.42, 0)))); frame.add(b.bubble);
+    return b;
+  });
+  function botSay(b, text, sec = 2.2) {
+    b.bubble.userData.set(text, { color: '#111', bg: 'rgba(255,255,255,.95)', border: 'rgba(0,0,0,.3)' });
+    clearTimeout(b.bubbleT); b.bubbleT = setTimeout(() => b.bubble.userData.set(''), sec * 1000);
+  }
+  const botCardPos = (b, j) => b.spot.clone().addScaledVector(b.side, -0.03 + j * 0.035).addScaledVector(b.dir, -j * 0.02).setY(j * CARD.t * 1.3 + 0.001);
+  function labelBot(b) {
+    if (!b.cards.length) return b.label.userData.set('');
+    const v = bjValue(b.cards).total;
+    b.label.userData.set(b.result ? `${b.name} ${b.result}` : `${b.name} ${v}`, { color: b.resultKind === 'win' ? '#7dffb2' : b.resultKind === 'loss' ? '#ff8080' : '#fff' });
+  }
+  // deal order: from the dealer's left (your right) to his right
+  const seatOrder = () => [...bots.map((b) => ({ bot: b, x: b.local.x })), { you: true, x: 0 }].sort((a, b) => a.x - b.x);
+
+  async function playBot(b) {
+    ui.status(`${b.name}\u2019s turn: ${bjValue(b.cards).total}`, '');
+    b.who.react?.('think');
+    await tw.wait(0.5 + Math.random() * 0.5);
+    const up = bjValue([dealer.cards[0]]).total;
+    for (let guard = 0; guard < 8 && !dead; guard++) {
+      const v = bjValue(b.cards);
+      if (v.total >= 21) break;
+      const doubleIt = b.cards.length === 2 && (v.total === 11 || (v.total === 10 && up <= 9)) && !v.soft;
+      const hitIt = v.soft ? v.total <= 17 : v.total < 12 || (v.total < 17 && up >= 7);
+      if (!doubleIt && !hitIt) { botSay(b, line('stand')); b.who.react?.('check'); break; }
+      botSay(b, line(doubleIt ? 'double' : 'hit')); b.who.react?.('call');
+      if (doubleIt) {
+        const extra = chipStack(b.bet); extra.position.copy(b.betSpot).add(b.side.clone().multiplyScalar(0.07)); frame.add(extra); loose.add(extra); b.stacks.push(extra);
+        b.bet *= 2; sfx.chip();
+      }
+      await tw.wait(0.25);
+      const c = drawCard(); b.cards.push(c);
+      b.meshes.push(await dealTo(botCardPos(b, b.cards.length - 1), c, { rotY: b.rotY + (doubleIt ? Math.PI / 2 : 0) }));
+      labelBot(b);
+      if (doubleIt) break;
+    }
+    b.who.react?.('none');
+    if (bjValue(b.cards).total > 21) { b.result = 'BUST'; b.resultKind = 'loss'; botSay(b, line('bust')); b.who.react?.('lose'); labelBot(b); }
+    await tw.wait(0.35);
+  }
 
   function drawCard() {
     if (shoeCards.length < 52) { shoeCards = shuffle(makeDeck(6)); ctx.toast('Fresh shoe: 6 decks shuffled'); }
@@ -192,6 +256,7 @@ export function createBlackjack3D(ctx) {
     await Promise.all(moves);
     all.forEach((o) => (o.userData.card ? cards.dispose(o) : disposeTree(o)));
     hands = []; dealer = { cards: [], meshes: [] }; cur = 0;
+    bots.forEach((b) => { b.cards = []; b.meshes = []; b.result = null; b.resultKind = null; b.stacks = []; b.label.userData.set(''); });
     dealerLbl.userData.set('');
   }
 
@@ -209,18 +274,53 @@ export function createBlackjack3D(ctx) {
     hands = [h];
     ui.status('Dealing…');
     await placeStack(h, bet);
+    // the regulars put their chips in
+    bots.forEach((b) => {
+      b.bet = BETS[Math.floor(Math.random() * 4)]; b.stacks = [];
+      const st = chipStack(b.bet); st.position.copy(b.betSpot); frame.add(st); loose.add(st); b.stacks.push(st);
+    });
+    if (bots.length) sfx.chip();
+    const order = seatOrder();
     for (let round = 0; round < 2 && !dead; round++) {
-      const c = drawCard(); h.cards.push(c);
-      h.meshes.push(await dealTo(cardPos(h, round), c));
+      for (const seat of order) {
+        if (dead) return;
+        if (seat.you) { const c = drawCard(); h.cards.push(c); h.meshes.push(await dealTo(cardPos(h, round), c)); }
+        else { const b = seat.bot; const c = drawCard(); b.cards.push(c); b.meshes.push(await dealTo(botCardPos(b, round), c, { rotY: b.rotY })); labelBot(b); }
+      }
       if (dead) return;
       const d = drawCard(); dealer.cards.push(d);
       dealer.meshes.push(await dealTo(dealerPos(round), d, { faceUp: round === 0 }));
       labelHands();
     }
     if (dead) return;
-    if (isBlackjack(h.cards) || isBlackjack(dealer.cards)) { h.done = true; return finish(); }
+    bots.forEach((b) => { if (isBlackjack(b.cards)) { botSay(b, line('bj')); b.who.react?.('win'); } });
+    if (isBlackjack(dealer.cards)) { h.done = true; return finish(); }
+    // everyone plays in turn, you included
+    for (const seat of order) {
+      if (dead) return;
+      if (seat.you) {
+        if (isBlackjack(h.cards)) { h.done = true; continue; }
+        await yourTurn();
+        if (dead) return;
+        phase = 'busy'; ui.refresh();
+      } else if (!isBlackjack(seat.bot.cards)) await playBot(seat.bot);
+    }
+    if (!dead) finish();
+  }
+
+  let youResolve = null;
+  function yourTurn() {
     phase = 'play'; cur = 0;
+    while (cur < hands.length && hands[cur].done) cur++;
     syncUi();
+    ui.status(`Your turn: ${bjValue(hands[cur].cards).total}`, 'turn');
+    return new Promise((res) => (youResolve = res));
+  }
+  function endYourTurn() {
+    phase = 'busy'; ui.refresh(); labelHands();
+    const tot = hands.map((h) => h.result || bjValue(h.cards).total).join(' / ');
+    if (youResolve) ui.status(`You: ${tot}. The table plays…`, '');
+    if (youResolve) { const r = youResolve; youResolve = null; r(); } else finish();
   }
 
   async function hit() {
@@ -281,14 +381,14 @@ export function createBlackjack3D(ctx) {
       if (aces) hh.done = true; // split aces: one card each
     }
     phase = 'play';
-    if (aces) return finish();
+    if (aces) return endYourTurn();
     syncUi();
   }
 
   function nextHand() {
     hands[cur].done = true;
     while (cur < hands.length && hands[cur].done) cur++;
-    if (cur >= hands.length) return finish();
+    if (cur >= hands.length) return endYourTurn();
     // a split hand that has one card gets its second card when it becomes active (already dealt above)
     syncUi();
   }
@@ -298,7 +398,8 @@ export function createBlackjack3D(ctx) {
     cur = -1;
     if (dealer.meshes[1]?.rotation.z > 1) await flip(dealer.meshes[1]);
     labelHands();
-    const alive = hands.some((h) => bjValue(h.cards).total <= 21) && !(hands.length === 1 && isBlackjack(hands[0].cards));
+    const live = (c) => bjValue(c).total <= 21 && !isBlackjack(c);
+    const alive = hands.some((h) => live(h.cards) || (h.split && bjValue(h.cards).total <= 21)) || bots.some((b) => live(b.cards));
     while (alive && bjValue(dealer.cards).total < 17 && !dead) {
       await tw.wait(0.35);
       const c = drawCard(); dealer.cards.push(c);
@@ -324,9 +425,20 @@ export function createBlackjack3D(ctx) {
         h.stacks.forEach((s) => arcTo(tw, s, RACK.clone().setY(0.04), { dur: 0.5, lift: 0.08 }).then(() => (s.visible = false)));
       }
     }
+    // the regulars get paid (or not) and react
+    bots.forEach((b, i) => {
+      const r = bjPayout(b.cards, dealer.cards, b.bet);
+      b.result = r.payout > b.bet ? `+${r.payout - b.bet}` : r.payout === b.bet ? 'PUSH' : b.result || 'LOSE';
+      b.resultKind = r.payout > b.bet ? 'win' : r.payout === b.bet ? 'push' : 'loss';
+      labelBot(b);
+      if (r.payout > b.bet) { b.who.react?.('win'); if (!r.blackjack) setTimeout(() => !dead && botSay(b, line('win')), 200 * i); const won = chipStack(r.payout - b.bet); won.position.copy(RACK); frame.add(won); loose.add(won); arcTo(tw, won, b.betSpot.clone().add(b.side.clone().multiplyScalar(-0.07)), { dur: 0.5, lift: 0.1 }); }
+      else if (r.payout < b.bet) { b.who.react?.('lose'); (b.stacks || []).forEach((st) => arcTo(tw, st, RACK.clone().setY(0.04), { dur: 0.5, lift: 0.08 }).then(() => (st.visible = false))); if (b.result !== 'BUST') setTimeout(() => !dead && botSay(b, line('lose')), 200 * i); }
+    });
     labelHands();
     await tw.wait(0.5);
     if (dead) return;
+    // a regular comments on your hand now and then
+    if (bots.length && Math.random() < 0.6) { const b = bots[Math.floor(Math.random() * bots.length)]; setTimeout(() => !dead && botSay(b, line(net > 0 ? 'youWin' : 'youBust')), 900); }
     const big = msgs.includes('BLACKJACK!');
     if (net > 0) { sfx.win(big); if (net >= 100) ctx.celebrate(net); }
     else if (net < 0) sfx.lose();
@@ -343,12 +455,26 @@ export function createBlackjack3D(ctx) {
   }
 
   showGhostBet();
-  room.lookFrom?.(frame.localToWorld(P(0, 0.22, 1.62 - topY)), frame.localToWorld(P(0, 1.08, 0)));
+  room.lookFrom?.(frame.localToWorld(P(0, -0.12, 2.1 - topY)), frame.localToWorld(P(0, 1.16, 0)));
 
   const idle = () => phase === 'bet' || phase === 'done';
   const h = () => hands[cur];
+  const under = (hit, root) => { for (let o = hit?.object; o; o = o.parent) if (o === root) return true; return false; };
+  function hoverInfo(ray) {
+    const hit = ray.intersectObjects([shoe, ...loose, ...bots.map((b) => crew.npcs[bots.indexOf(b)].seat)], true)[0];
+    if (!hit) return null;
+    if (under(hit, shoe)) return '<b>The shoe</b> · 6 decks, Chrono deals from it';
+    const bi = bots.findIndex((b, i) => under(hit, crew.npcs[i].seat) || b.meshes.some((m) => under(hit, m)));
+    if (bi >= 0) { const b = bots[bi]; return `<b>${b.name}</b>${b.cards.length ? ` · ${bjValue(b.cards).total}${b.bet ? ` · bet ${b.bet}` : ''}` : ' · waiting for the deal'}`; }
+    if (dealer.meshes.some((m) => under(hit, m))) return `<b>Dealer</b> · shows ${bjValue([dealer.cards[0]]).total} · stands on 17`;
+    const hi = hands.findIndex((h) => h.meshes.some((m) => under(hit, m)));
+    if (hi >= 0) return `<b>Your hand</b> · ${bjValue(hands[hi].cards).total}${phase === 'play' ? ' · <kbd>H</kbd> hit · <kbd>S</kbd> stand' : ''}`;
+    return null;
+  }
+
   return {
     title: 'Blackjack',
+    hoverInfo,
     controls: () => [
       { id: 'deal', caps: ['Space'], keys: [' ', 'Enter'], label: phase === 'done' ? 'Deal again' : 'Deal', on: idle() },
       { id: 'bet-', caps: ['↓'], keys: ['ArrowDown', '-'], label: 'Bet −', on: idle() },
@@ -365,6 +491,8 @@ export function createBlackjack3D(ctx) {
     setDeck(url) { cards.setDeck(url); },
     destroy() {
       dead = true;
+      if (youResolve) { const r = youResolve; youResolve = null; r(); }
+      bots.forEach((b) => clearTimeout(b.bubbleT));
       tw.finishAll();
       hands.forEach((hh) => hh.ticket?.open && economy.settle(hh.ticket, hh.ticket.bet, { refund: true, label: 'Left the table' }));
       cards.disposeAll();
