@@ -16,10 +16,11 @@ import { setCardDeck } from './games/cards.js';
 import { createBlackjack3D } from './table3d/blackjack3d.js';
 import { createRoulette3D } from './table3d/roulette3d.js';
 import { createSlots3D } from './table3d/slots3d.js';
+import { createPoker3D } from './table3d/poker3d.js';
 
 // Playable 3D tables (used whenever WebGL works); the 2D panels stay as the fallback.
-// Poker (Texas Hold'em vs the regulars) is its own seated game: games/holdem.js.
-const GAMES3D = { slots: createSlots3D, roulette: createRoulette3D, blackjack: createBlackjack3D };
+// Poker (Texas Hold'em vs the regulars): the engine is games/holdem.js, played at the 3D table through table3d/poker3d.js.
+const GAMES3D = { slots: createSlots3D, roulette: createRoulette3D, blackjack: createBlackjack3D, poker: createPoker3D };
 const FLOOR_KEYS = { 1: 'slots', 2: 'roulette', 3: 'blackjack', 4: 'poker' };
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
@@ -81,7 +82,7 @@ export function createCasino(o) {
       <div class="era-badge"><small></small><b></b></div>
       <div class="goal"><div class="goal-text"></div></div>
       <div class="wallet">
-        <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b></div>
+        <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b><small class="inplay hidden"></small></div>
         <div class="session" title="Tokens won or lost this visit"><span>SESSION</span><b>0</b></div>
         <div class="session xp hidden" title="Experience earned at the casino this visit"><span>XP</span><b>0</b></div>
         <button class="icon-btn practice-off hidden" data-act="practice-off" title="Leave the practice table">Practice ✕</button>
@@ -89,10 +90,13 @@ export function createCasino(o) {
       </div>
     </header>
     <nav class="dock">
+      <div class="floor-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span>drag: look around</span><span><kbd>E</kbd> sit at the table</span><span><kbd>Q</kbd> face the table</span><span><kbd>1</kbd>–<kbd>4</kbd> go to a table</span></div>
       <div class="games">${Object.entries(GAMES).map(([id, g]) => `<button class="game-btn" data-game="${id}"><span>${g.icon}</span>${g.name}</button>`).join('')}</div>
       <div class="era-switch">${ERA_IDS.map((id) => `<button data-era="${id}" title="${ERAS[id].name}">${ERAS[id].years}</button>`).join('')}</div>
     </nav>
     <div class="hover-hint hidden"></div>
+    <div class="cz-prompt hidden"><kbd>E</kbd><span></span></div>
+    <div class="cz-tip hidden"></div>
     <section class="panel hidden" role="dialog" aria-modal="true">
       <div class="panel-head">
         <h2></h2>
@@ -117,6 +121,7 @@ export function createCasino(o) {
         <b class="pb-title"></b>
         <span class="pb-status"></span>
         <div class="pb-side">
+          <button class="pb-key" data-act="recenter" title="Put the table back in the middle of the view (Q)"><span class="caps"><kbd>Q</kbd></span>Recenter</button>
           <button class="pb-key" data-act="facts" title="History facts (I)"><span class="caps"><kbd>I</kbd></span>Facts</button>
           <button class="pb-key" data-act="close" title="Stand up and go back to the casino floor"><span class="caps"><kbd>Esc</kbd></span>Stand up</button>
         </div>
@@ -139,6 +144,25 @@ export function createCasino(o) {
         if (!station) return hint.classList.add('hidden');
         hint.textContent = `Play ${theme ? THEME_NAMES[theme] : station === 'poker' ? 'Texas Hold\u2019em' : GAMES[station].name} · or press ${Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === station)}`;
         hint.classList.remove('hidden');
+      },
+      // walking the floor: a "press E" prompt floats over the table you face or point at
+      onPrompt: (p) => {
+        const el = $('.cz-prompt');
+        if (!p || active || !$('.modal').classList.contains('hidden')) { el.classList.add('hidden'); prompt = null; return; }
+        prompt = p;
+        const name = p.theme ? THEME_NAMES[p.theme] : p.station === 'poker' ? 'Texas Hold\u2019em' : GAMES[p.station].name;
+        const key = Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === p.station);
+        el.querySelector('span').textContent = `Play ${name}${key ? `  ·  ${key}` : ''}`;
+        el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+        el.classList.remove('hidden');
+      },
+      // at a table: what the thing under the cursor does, next to the cursor
+      onTip: (text, at) => {
+        const el = $('.cz-tip');
+        if (!text || !at) return el.classList.add('hidden');
+        el.innerHTML = text;
+        el.style.transform = `translate(${Math.round(at.x + 16)}px, ${Math.round(at.y + 18)}px)`;
+        el.classList.remove('hidden');
       },
     });
     if (import.meta.env?.DEV) window.casinoRoom = room; // debugging handle (dev only)
@@ -172,6 +196,10 @@ export function createCasino(o) {
   function syncHud() {
     if (destroyed) return;
     $('.coins b').textContent = economy.coins().toLocaleString();
+    // a running round holds its stake: say so, so the balance never seems to vanish
+    const held = economy.pending();
+    $('.coins .inplay').textContent = held ? `+${held.toLocaleString()} on the table` : '';
+    $('.coins .inplay').classList.toggle('hidden', !held);
     $('.coins').classList.toggle('practice', economy.practice);
     $('.coins').title = economy.practice ? 'Practice chips: not real tokens, no rewards' : 'Virtual tokens';
     $('.practice-off').classList.toggle('hidden', !economy.practice);
@@ -277,7 +305,7 @@ export function createCasino(o) {
     let api;
     active = { id, three: true, api: null };
     try {
-      api = create({ room, economy, sfx, ui, toast, celebrate, deckUrl: currentDeck(), get era() { return getEra(era); } }, opts);
+      api = create({ room, economy, sfx, ui, toast, celebrate, mount: root, deckUrl: currentDeck(), get era() { return getEra(era); } }, opts);
     } catch (err) {
       console.warn('[casino] 3D table failed, using the 2D panel', err);
       active = null;
@@ -301,6 +329,7 @@ export function createCasino(o) {
     return true;
   }
   let factsHidden = false;
+  let prompt = null;
 
   function open(id, opts = {}) {
     const g = GAMES[id];
@@ -373,6 +402,7 @@ export function createCasino(o) {
     switch (b.dataset.act) {
       case 'close': closeGame(); break;
       case 'fact': showFact(active?.id || 'casino'); break;
+      case 'recenter': room?.recenter(); break;
       case 'facts': factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); break;
       case 'practice-off': if (!economy.stopPractice()) toast('Finish the current round first', 'bad'); syncHud(); break;
       case 'mute': sfx.setMuted(!sfx.muted); b.textContent = sfx.muted ? '🔇' : '🔊'; break;
@@ -392,9 +422,13 @@ export function createCasino(o) {
     if (!$('.modal').classList.contains('hidden')) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (!active) {
-      if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); }
+      if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); return; }
+      if (WALK[key]) { stop(); held.add(key); walk(); return; }
+      if (key === 'e' && prompt) { stop(); open(prompt.station, prompt.theme ? { theme: prompt.theme } : {}); return; }
+      if (key === 'q') { stop(); room?.recenter(); }
       return;
     }
+    if (key === 'q') { stop(); room?.recenter(); return; }
     if (!active.three) return;
     if (key === 'i') { stop(); factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); return; }
     if (key === 'm') { stop(); $('[data-act="mute"]').click(); return; }
@@ -408,6 +442,18 @@ export function createCasino(o) {
     ui.refresh();
   };
   window.addEventListener('keydown', onKey, true);
+  // walking: WASD / arrows on the floor (keys are held, so keyup matters too)
+  const WALK = { w: [1, 0], s: [-1, 0], a: [0, -1], d: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  const held = new Set();
+  function walk() {
+    let f = 0, r = 0;
+    if (!active) held.forEach((k) => { f += WALK[k][0]; r += WALK[k][1]; });
+    room?.setMove(Math.sign(f), Math.sign(r));
+  }
+  const onKeyUp = (e) => { const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (held.delete(key)) walk(); };
+  const onBlur = () => { held.clear(); walk(); };
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('blur', onBlur);
 
   applyEra();
   sfx.unlock();
@@ -423,6 +469,8 @@ export function createCasino(o) {
       closeGame(); // games refund any open stake through report()
       destroyed = true;
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
       room?.dispose();
       root.remove();
     },

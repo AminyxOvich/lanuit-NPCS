@@ -107,6 +107,8 @@ export function createEconomy({ getCoins, report, reportXP = () => {}, emit = ()
     rules,
     setEra(e) { era = e; },
     coins,
+    /** Tokens held by unfinished rounds (shown as "on the table" next to the balance). */
+    pending: () => pending,
     canBet,
     placeBet,
     raise,

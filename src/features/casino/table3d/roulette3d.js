@@ -118,8 +118,8 @@ export function buildRouletteTable(mats) {
     knob.position.set(Math.cos((k * Math.PI) / 2) * 0.08, 0.07, -Math.sin((k * Math.PI) / 2) * 0.08); turret.add(knob);
   }
   const top = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 10), mats.chrome); top.position.y = 0.11; turret.add(top);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15, emissive: 0x222222 }));
-  ball.position.set(R.track, 0.125, 0); wheel.add(ball);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.02, 20, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15, emissive: 0x222222 }));
+  ball.position.set(R.track, 0.133, 0); wheel.add(ball);
 
   // number history display at the end of the table
   const post = add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.6, 12), mats.chrome)); post.position.set(1.95, 1.2, -0.85);
@@ -197,29 +197,35 @@ export function createRoulette3D(ctx) {
     ui.refresh();
   }
 
+  const placed = []; // [key, amount] in the order the chips went down (for undo)
   function place(key) {
     if (phase !== 'bet') return;
     const amt = BETS[chipIdx];
     if (total() + amt > economy.coins()) { ctx.toast('Not enough tokens for that chip', 'bad'); return; }
     bets[key] = (bets[key] || 0) + amt;
+    placed.push([key, amt]);
     sfx.chip(); showStack(key);
     const st = stacks.get(key);
     const to = st.position.clone(); st.position.y += 0.15; arcTo(tw, st, to, { dur: 0.2, lift: 0 });
     syncUi();
   }
   function undoLast() {
-    const keys = Object.keys(bets); if (!keys.length || phase !== 'bet') return;
-    const k = keys[keys.length - 1];
-    bets[k] -= BETS[chipIdx]; if (bets[k] <= 0) delete bets[k];
+    if (phase !== 'bet') return;
+    // undo the last chip you put down (its own value, whatever chip is selected now)
+    let last = placed.pop();
+    while (last && !bets[last[0]]) last = placed.pop();
+    if (!last) return;
+    const [k, amt] = last;
+    bets[k] -= amt; if (bets[k] <= 0) delete bets[k];
     showStack(k); sfx.click(); syncUi();
   }
-  function clearBets() { if (phase !== 'bet') return; Object.keys(bets).forEach((k) => { delete bets[k]; showStack(k); }); syncUi(); }
+  function clearBets() { if (phase !== 'bet') return; placed.length = 0; Object.keys(bets).forEach((k) => { delete bets[k]; showStack(k); }); syncUi(); }
 
   async function spin() {
     if (phase !== 'bet') return;
     if (!total() && lastBets) { // rebet
       if (Object.values(lastBets).reduce((s, v) => s + v, 0) > economy.coins()) return ctx.toast('Not enough tokens to repeat the last bets', 'bad');
-      bets = { ...lastBets }; Object.keys(bets).forEach(showStack); syncUi('Same bets again');
+      bets = { ...lastBets }; placed.push(...Object.entries(bets)); Object.keys(bets).forEach(showStack); syncUi('Same bets again');
       return;
     }
     if (!total()) return ctx.toast('Place a bet first', 'bad');
@@ -245,21 +251,25 @@ export function createRoulette3D(ctx) {
       const rel = theta + A * Math.pow(1 - k, 2); // ball angle in the rotor's frame
       // radius & height: track, drop at 62%, bounce over the frets, settle in the pocket
       let r, y;
-      if (k < 0.62) { r = R.track; y = 0.125; }
-      else if (k < 0.8) { const q = (k - 0.62) / 0.18; r = R.track + (R.numbers - R.track) * ease.inOutCubic(q); y = 0.125 - 0.02 * q + Math.abs(Math.sin(q * Math.PI * 3)) * 0.02 * (1 - q); }
-      else { const q = (k - 0.8) / 0.2; r = R.numbers + (R.pocket - R.numbers) * ease.outCubic(q); y = 0.1 - 0.015 * q + Math.abs(Math.sin(q * Math.PI * 4)) * 0.012 * (1 - q); }
+      if (k < 0.62) { r = R.track; y = 0.133; }
+      else if (k < 0.8) { const q = (k - 0.62) / 0.18; r = R.track + (R.numbers - R.track) * ease.inOutCubic(q); y = 0.133 - 0.02 * q + Math.abs(Math.sin(q * Math.PI * 3)) * 0.025 * (1 - q); }
+      else { const q = (k - 0.8) / 0.2; r = R.numbers + (R.pocket - R.numbers) * ease.outCubic(q); y = 0.113 - 0.017 * q + Math.abs(Math.sin(q * Math.PI * 4)) * 0.015 * (1 - q); }
       const a = rel - rotor.rotation.y;
       ball.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
       if (k > 0.62) { const f = Math.floor(rel / SEG); if (f !== lastFret) { lastFret = f; sfx.tick(); } }
     }, ease.linear);
     if (dead) return;
     // the ball now travels with the rotor
-    ball.position.set(Math.cos(theta) * R.pocket, 0.088, Math.sin(theta) * R.pocket);
+    ball.position.set(Math.cos(theta) * R.pocket, 0.096, Math.sin(theta) * R.pocket);
     rotor.add(ball);
     station.userData.busy = false;
     history.unshift(n); drawHistory(screen, history);
     const col = colorOf(n);
     talk(`${n} ${col === 'green' ? 'green' : col}!`, 3);
+    // cinematic: the camera swoops down to the wheel and follows the ball in its pocket
+    syncUi(`${n} ${col.toUpperCase()}!`);
+    await cinematic(2.8);
+    if (dead) return;
     // the dolly marks the winning number on the layout
     const cell = cells.find((c) => c.key === betKey('straight', n));
     dolly = new THREE.Group();
@@ -292,9 +302,31 @@ export function createRoulette3D(ctx) {
     const back = [...stacks.values()].map((st) => (st.visible ? arcTo(tw, st, st.position.clone().add(new THREE.Vector3(0.2, 0, 1.2)), { dur: 0.5, lift: 0.05 }) : Promise.resolve()));
     await Promise.all(back);
     stacks.forEach((st) => disposeTree(st)); stacks.clear();
-    lastBets = bets; bets = {};
+    lastBets = bets; bets = {}; placed.length = 0;
     phase = 'bet';
     syncUi(`${n} ${col.toUpperCase()} · Space repeats your last bets`);
+  }
+
+  let cine = null;
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  function cinematic(seconds) {
+    room.flyTo = null;
+    cine = { t: 0, dur: seconds, fromP: room.camera.position.clone(), fromT: room.controls.target.clone() };
+    return tw.wait(seconds).then(() => {
+      cine = null;
+      if (!dead) room.lookFrom?.(eye, local(-0.25, 0.85, -0.12));
+    });
+  }
+  function updateCinematic(dt) {
+    if (!cine) return;
+    cine.t += dt;
+    const k = Math.min(1, cine.t / 0.9), e = 1 - Math.pow(1 - k, 3);
+    const bw = ball.getWorldPosition(tmpA);
+    const wc = wheel.getWorldPosition(tmpB);
+    const dir = bw.clone().sub(wc).setY(0).normalize();
+    const shot = wc.clone().addScaledVector(dir, 0.72).add(new THREE.Vector3(0, 0.42, 0));
+    room.camera.position.lerpVectors(cine.fromP, shot, e);
+    room.controls.target.lerpVectors(cine.fromT, bw, e);
   }
 
   function pick(raycaster) {
@@ -307,6 +339,26 @@ export function createRoulette3D(ctx) {
     return !!cell;
   }
 
+  // GTA-style tooltip over the layout: what the cell is, what it pays, its key
+  const OUTSIDE = { red: ['Red', '1:1', 'R'], black: ['Black', '1:1', 'B'], odd: ['Odd', '1:1', 'O'], even: ['Even', '1:1', 'V'], low: ['1 to 18', '1:1', 'L'], high: ['19 to 36', '1:1', 'H'] };
+  function hoverInfo(raycaster) {
+    const hit = raycaster.intersectObject(R3.layout, false)[0];
+    if (!hit?.uv) return raycaster.intersectObject(R3.wheel, true).length ? '<b>The wheel</b> · <kbd>Space</kbd> spins it' : null;
+    const x = hit.uv.x * 1024, y = (1 - hit.uv.y) * 512;
+    const cell = cells.find((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
+    if (!cell) return null;
+    const [type, v] = cell.key.split(':');
+    let name, pays, key;
+    if (type === 'straight') { name = `Number ${v}${+v ? ` (${colorOf(+v)})` : ''}`; pays = '35:1'; key = `${v} then Enter`; }
+    else if (type === 'dozen') { name = `${['1st', '2nd', '3rd'][v - 1]} dozen (${(v - 1) * 12 + 1}-${v * 12})`; pays = '2:1'; key = 'ZXC'[v - 1]; }
+    else if (type === 'column') { name = `Column ${v}`; pays = '2:1'; key = null; }
+    else [name, pays, key] = OUTSIDE[type] || [type, '', null];
+    const on = bets[cell.key] ? ` · you have <b>${bets[cell.key]}</b> on it` : '';
+    return phase === 'bet'
+      ? `<b>${name}</b> · pays ${pays}${on}<br>click: +${BETS[chipIdx]}${key ? ` · key <kbd>${key}</kbd>` : ''}`
+      : `<b>${name}</b> · pays ${pays}${on}`;
+  }
+
   room.lookFrom?.(eye, local(-0.25, 0.85, -0.12));
   setTimeout(() => !dead && talk('Place your bets!'), 500);
   syncUi();
@@ -314,6 +366,7 @@ export function createRoulette3D(ctx) {
   const can = () => phase === 'bet';
   return {
     title: 'Roulette',
+    hoverInfo,
     controls: () => [
       { id: 'spin', caps: ['Space'], keys: [' '], label: total() || !lastBets ? 'Spin' : 'Rebet', on: can() && (total() > 0 || !!lastBets) },
       { id: 'chip-', caps: ['↓'], keys: ['ArrowDown', '-'], label: 'Chip −', on: can() },
@@ -348,7 +401,7 @@ export function createRoulette3D(ctx) {
       syncUi();
     },
     pick,
-    update(dt) { clock += dt; tw.update(dt); croupier.update(dt, clock); },
+    update(dt) { clock += dt; tw.update(dt); updateCinematic(dt); croupier.update(dt, clock); },
     setDeck() {},
     destroy() {
       dead = true;
@@ -356,7 +409,7 @@ export function createRoulette3D(ctx) {
       clearTimeout(bubbleT);
       station.userData.busy = false;
       if (ball.parent !== wheel) { ball.removeFromParent(); wheel.add(ball); }
-      ball.position.set(R.track, 0.125, 0);
+      ball.position.set(R.track, 0.133, 0);
       if (openTicket?.open) economy.settle(openTicket, openTicket.bet, { refund: true, label: 'Left the table' });
       stacks.forEach((st) => disposeTree(st)); stacks.clear();
       dolly && disposeTree(dolly);

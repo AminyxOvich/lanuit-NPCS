@@ -7,11 +7,23 @@ import { bus, EVENTS } from '../core/events.js';
 
 const MAX_DISTANCE = 4.5;
 
+// Handlers of the live instance, so the world can fire an interaction without the crosshair
+// (e.g. walking through an open portal). Additive: E / Enter still work exactly as before.
+let liveHandlers = null;
+/** Runs the registered handler for `info.type` as if E was pressed. Returns false if none. */
+export function triggerInteract(info, target = null) {
+  const fn = liveHandlers?.get(info.type);
+  if (!fn) return false;
+  fn(info, target);
+  return true;
+}
+
 export function createInteractions(camera, scene) {
   const ray = new THREE.Raycaster();
   ray.far = MAX_DISTANCE;
   const center = new THREE.Vector2(0, 0);
   const handlers = new Map();
+  liveHandlers = handlers;
   let focused = null;
   let enabled = true;
 

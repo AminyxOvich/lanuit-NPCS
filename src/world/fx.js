@@ -139,16 +139,18 @@ export function ropeLine(points, { closed = false } = {}) {
 }
 
 /** Carpet runner (w x d) lying on the floor. */
+const carpetTex = new Map();
 export function carpet(w, d, { color = '#7a1424', border = '#c9a14a' } = {}) {
-  const tex = canvasTexture(256, 512, (g, W, H) => {
+  const key = color + border;
+  const tex = carpetTex.get(key) || carpetTex.set(key, canvasTexture(256, 512, (g, W, H) => {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
     g.lineWidth = 3; g.strokeRect(30, 30, W - 60, H - 60);
-    g.globalAlpha = 0.12; g.fillStyle = '#000';
-    for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 2); // pile texture
-  });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.012;
+    // soft speckle for pile (no regular stripes: those shimmer as moire at a distance)
+    for (let i = 0; i < 1800; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.05)'; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  })).get(key);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.02;
   m.raycast = () => {};
   return m;
 }
@@ -271,8 +273,11 @@ export function vitrine(w, d, bh, gh, baseMat, edgeColor = 0xffffff) {
 
 // ---------- skies ----------
 /** Night sky with stars, constellation grid and a moon (for observatory domes / windows). */
+const skyCache = new Map();
 export function nightSkyTexture({ w = 2048, h = 1024, moon = true, planet = false, tint = '#0b1630' } = {}) {
-  return canvasTexture(w, h, (g, W, H) => {
+  const key = [w, h, moon, planet, tint].join('|');
+  if (skyCache.has(key)) return skyCache.get(key);
+  const tex = canvasTexture(w, h, (g, W, H) => {
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#02040c'); sky.addColorStop(0.6, tint); sky.addColorStop(1, '#1d2b4a');
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
@@ -310,11 +315,16 @@ export function nightSkyTexture({ w = 2048, h = 1024, moon = true, planet = fals
       g.beginPath(); g.ellipse(px, py, pr * 1.7, pr * 0.32, -0.25, 0, Math.PI * 2); g.stroke();
     }
   });
+  skyCache.set(key, tex);
+  return tex;
 }
 
 /** Coffered wooden ceiling texture. */
+const cofferCache = new Map();
 export function cofferTexture(rx, ry) {
-  return canvasTexture(256, 256, (g, W) => {
+  const key = `${rx},${ry}`;
+  if (cofferCache.has(key)) return cofferCache.get(key);
+  const tex = canvasTexture(256, 256, (g, W) => {
     g.fillStyle = '#5a3a22'; g.fillRect(0, 0, W, W);
     g.fillStyle = '#3a2414'; g.fillRect(0, 0, W, 22); g.fillRect(0, 0, 22, W);
     g.fillStyle = '#6e4a2c'; g.fillRect(40, 40, W - 58, W - 58);
@@ -322,4 +332,6 @@ export function cofferTexture(rx, ry) {
     g.globalAlpha = 0.08; g.fillStyle = '#000';
     for (let y = 0; y < W; y += 5) g.fillRect(0, y, W, 2);
   }, { repeat: [rx, ry] });
+  cofferCache.set(key, tex);
+  return tex;
 }
