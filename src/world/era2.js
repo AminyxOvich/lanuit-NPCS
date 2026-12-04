@@ -15,7 +15,7 @@
 // hide an exhibit from the "E" prompt; only the exhibit models from exhibitModel2() are clickable.
 import * as THREE from 'three';
 import { canvasTexture, glowSprite, noRaycast, sconce, carpet, nightSkyTexture } from './fx.js';
-import { bookshelf, framedArt, drawStarChart, globeOnStand, orrery } from './furnish.js';
+import { bookshelf, framedArt, drawStarChart, globeOnStand, orrery, palm } from './furnish.js';
 import { pbr, tint, column, gold } from './decor.js';
 import { doubleDoor } from './doors.js';
 
@@ -352,6 +352,138 @@ export function exhibitModel2(id) {
 }
 
 // ---------- the wing ----------
+// ---------- room building blocks (curved ceilings, panelling, floor inlays) ----------
+/**
+ * Shallow barrel vault over a rectangular room, springing at height y. axis 'z': the curve spans x;
+ * axis 'x': the curve spans z. Adds ribs and fills both end walls up to the arch.
+ * Returns vaultY(s): ceiling height at offset s from the room centre, across the span.
+ */
+function barrelVault(g, { cx, cz, len, span, y, rise, axis = 'z', mat, ribMat, ribs = [], endMat }) {
+  const h = span / 2, R = (h * h + rise * rise) / (2 * rise), A = Math.asin(h / R), cy = y + rise - R;
+  const along = axis === 'z';
+  const v = new THREE.Mesh(new THREE.CylinderGeometry(R, R, len, 40, 1, true, along ? -A : Math.PI / 2 - A, 2 * A), mat);
+  if (along) v.rotation.x = -Math.PI / 2; else v.rotation.z = Math.PI / 2;
+  v.position.set(cx, cy, cz); v.raycast = () => {}; g.add(v);
+  for (const t of ribs) { // t: offset along the room's length
+    const holder = new THREE.Group(), rib = new THREE.Mesh(new THREE.TorusGeometry(R - 0.06, 0.09, 6, 32, 2 * A), ribMat);
+    rib.rotation.z = Math.PI / 2 - A; holder.add(rib);
+    if (along) holder.position.set(cx, cy, cz + t); else { holder.rotation.y = Math.PI / 2; holder.position.set(cx + t, cy, cz); }
+    rib.raycast = () => {}; g.add(holder);
+  }
+  const vaultY = (s) => cy + Math.sqrt(R * R - s * s);
+  const sh = new THREE.Shape(); sh.moveTo(-h, y);
+  for (let i = 0; i <= 20; i++) { const s = -h + (span * i) / 20; sh.lineTo(s, vaultY(s)); }
+  const endGeo = new THREE.ShapeGeometry(sh), em = endMat.clone(); em.side = THREE.DoubleSide;
+  for (const e of [-len / 2, len / 2]) {
+    const m = new THREE.Mesh(endGeo, em);
+    if (along) m.position.set(cx, 0, cz + e); else { m.rotation.y = Math.PI / 2; m.position.set(cx + e, 0, cz); }
+    g.add(m);
+  }
+  return vaultY;
+}
+
+/** Green-oak panelling with a brass rail, run along a wall from (ax,az) to (bx,bz), facing `rotY`. */
+function panelRun(g, ax, az, bx, bz, y0, wood, rotY = 0) {
+  const len = Math.hypot(bx - ax, bz - az), p = new THREE.Group();
+  boxAt(p, len, 1.6, 0.06, wood, 0, 0.8, 0);
+  for (let s = -len / 2 + 0.55; s < len / 2 - 0.3; s += 0.9) boxAt(p, 0.7, 1.05, 0.02, wood, s + 0.2, 0.78, 0.04); // raised panels
+  boxAt(p, len, 0.05, 0.08, gold(), 0, 1.62, 0.01);
+  p.position.set((ax + bx) / 2, y0, (az + bz) / 2); p.rotation.y = rotY; noRaycast(p); g.add(p);
+}
+
+/** Brass zodiac circle for an observatory floor: twelve signs around a compass star (transparent decal). */
+function zodiacInlay(size) {
+  const tex = canvasTexture(1024, 1024, (c, W) => {
+    const o = W / 2; c.translate(o, o);
+    c.strokeStyle = '#c9a14a'; c.fillStyle = 'rgba(20,24,36,0.85)';
+    c.lineWidth = 10; c.beginPath(); c.arc(0, 0, o - 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.lineWidth = 4; for (const r of [o - 40, o - 150, o - 165]) { c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.stroke(); }
+    const signs = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'];
+    c.fillStyle = '#d9b55a'; c.font = '64px "Segoe UI Symbol", "DejaVu Sans", serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      c.save(); c.rotate(a); c.beginPath(); c.moveTo(0, -(o - 40)); c.lineTo(0, -(o - 150)); c.stroke();
+      c.rotate(Math.PI / 12); c.fillText(signs[i] + '︎', 0, -(o - 95)); c.restore();
+    }
+    for (let i = 0; i < 8; i++) { // compass star
+      c.save(); c.rotate((i / 8) * Math.PI * 2); c.fillStyle = i % 2 ? '#8a6a2c' : '#d9b55a';
+      const r = i % 2 ? o * 0.38 : o * 0.6; c.beginPath(); c.moveTo(0, -r); c.lineTo(30, 0); c.lineTo(-30, 0); c.closePath(); c.fill(); c.restore();
+    }
+    c.fillStyle = '#d9b55a'; c.beginPath(); c.arc(0, 0, 26, 0, Math.PI * 2); c.fill();
+  });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(size / 2, 64), new THREE.MeshStandardMaterial({ map: tex, transparent: true, metalness: 0.4, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  m.rotation.x = -Math.PI / 2; m.raycast = () => {};
+  return m;
+}
+
+/** Round rug woven in rings of ember orange and black, like the glow around a black hole. */
+function ringRug(size) {
+  const tex = canvasTexture(512, 512, (c, W) => {
+    const o = W / 2, gr = c.createRadialGradient(o, o, 0, o, o, o);
+    gr.addColorStop(0, '#050403'); gr.addColorStop(0.3, '#0a0605'); gr.addColorStop(0.42, '#a8501a'); gr.addColorStop(0.5, '#e8a040');
+    gr.addColorStop(0.58, '#7a2e10'); gr.addColorStop(0.8, '#1a0c08'); gr.addColorStop(0.96, '#120a08'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, W, W);
+    c.strokeStyle = '#c9a14a'; c.lineWidth = 5; c.beginPath(); c.arc(o, o, o - 14, 0, Math.PI * 2); c.stroke();
+    for (let i = 0; i < 2600; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,220,180,0.05)'; c.fillRect(Math.random() * W, Math.random() * W, 2, 2); }
+  });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(size / 2, 64), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  m.rotation.x = -Math.PI / 2; m.raycast = () => {};
+  return m;
+}
+
+/** Slate chalkboard in an oak frame with Einstein's 1915 field equation and the Schwarzschild radius. */
+function chalkboard(w, h) {
+  const g = new THREE.Group();
+  const tex = canvasTexture(1024, Math.round(1024 * h / w), (c, W, H) => {
+    c.fillStyle = '#1d2621'; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(255,255,255,0.025)'; c.beginPath(); c.ellipse(Math.random() * W, Math.random() * H, 120, 30, Math.random(), 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#e8e4d8'; c.textAlign = 'center';
+    c.font = 'italic 70px Georgia, serif'; c.fillText('Gμν + Λgμν = (8πG / c⁴) Tμν', W / 2, H * 0.3);
+    c.font = 'italic 56px Georgia, serif'; c.fillText('rₛ = 2GM / c²', W * 0.3, H * 0.62);
+    c.font = '34px Georgia, serif'; c.fillStyle = '#bfc8b8'; c.fillText('Einstein, 1915', W / 2, H * 0.44);
+    c.fillText('Schwarzschild, 1916', W * 0.3, H * 0.74);
+    // chalk sketch: a light ray bending around a dark mass
+    c.strokeStyle = '#e8e4d8'; c.lineWidth = 4; const bx = W * 0.74, by = H * 0.68;
+    c.beginPath(); c.arc(bx, by, 34, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(bx - 190, by - 80); c.quadraticCurveTo(bx, by - 30, bx + 190, by - 80); c.stroke();
+    c.setLineDash([10, 10]); c.beginPath(); c.arc(bx, by, 70, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  board.position.z = 0.03; g.add(board);
+  const oak = std(0x3a2414, { roughness: 0.5 });
+  for (const [bw, bh, x, y] of [[w + 0.16, 0.08, 0, h / 2 + 0.04], [w + 0.16, 0.08, 0, -h / 2 - 0.04], [0.08, h, -w / 2 - 0.04, 0], [0.08, h, w / 2 + 0.04, 0]]) boxAt(g, bw, bh, 0.06, oak, x, y, 0.03);
+  boxAt(g, w, 0.04, 0.1, oak, 0, -h / 2 - 0.08, 0.07); // chalk ledge
+  return noRaycast(g);
+}
+
+/** A fern in a terracotta pot. */
+function fern(scale = 1) {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.42, 16), std(0x8a4a2a, { roughness: 0.8 })); pot.position.y = 0.21; g.add(pot);
+  const leaf = std(0x2c5a2e, { side: THREE.DoubleSide, roughness: 0.7 });
+  for (let i = 0; i < 14; i++) {
+    const geo = new THREE.PlaneGeometry(0.16, 0.9, 1, 6), p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 0.45; p.setZ(k, -0.5 * y * y); p.setX(k, p.getX(k) * (1 - y / 1.0)); }
+    geo.translate(0, 0.45, 0); geo.rotateX(-0.35 - rnd() * 0.5); geo.computeVertexNormals();
+    const f = new THREE.Mesh(geo, leaf); f.rotation.y = (i / 14) * Math.PI * 2 + rnd() * 0.3; f.position.y = 0.4; g.add(f);
+  }
+  g.scale.setScalar(scale);
+  return noRaycast(g);
+}
+
+/** A glass specimen jar with a brass lid, for hanging from a chain. Origin at the lid. */
+function hangingJar(inside) {
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xbfe0d0, transparent: true, opacity: 0.22, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }));
+  glass.position.y = -0.25; g.add(glass);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20), brass()); lid.position.y = -0.03; g.add(lid);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 20), brass()); base.position.y = -0.47; g.add(base);
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.28, 20), new THREE.MeshBasicMaterial({ color: 0x8ad0a0, transparent: true, opacity: 0.18, depthWrite: false }));
+  liquid.position.y = -0.31; g.add(liquid);
+  if (inside) { inside.position.y = -0.3; g.add(inside); }
+  return noRaycast(g);
+}
+
 /**
  * Builds the era-2 wing. kit: { GZ, DAIS, style, steps, doors } (same as era 1).
  * Returns { slot(id) -> {x,y,z,rotY,easel}, ground(x,z) -> height|null, lights: [[x,y,z] x3] }.
@@ -363,6 +495,7 @@ export function buildEra2Wing(group, colliders, kit) {
   const darkWood = std(0x2a1709, { roughness: 0.5 });
   const greenWood = std(0x17261c, { roughness: 0.55 });
   const stoneCol = pbr('marble', { rx: 1, ry: 2, color: tint('#55606e', 0.8), roughness: 0.35 });
+  const roomFloor = pbr('parquet', { rx: 3, ry: 3, color: tint('#5a3a24', 0.75), roughness: 0.55 }); // dark herringbone for the side rooms
   const wall = (x, z, w, d, h = H, mat = walls, y0 = 0) => {
     const m = boxAt(group, w, h, d, mat, x, y0 + h / 2, z);
     colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -453,11 +586,25 @@ export function buildEra2Wing(group, colliders, kit) {
   // --- THE TELESCOPE ROOM (right, through a swinging door) ---
   const cr = { x0: 8.2, x1: 18, z0: GZ - 3, z1: GZ + 7 }, crH = 4.5, cx = (cr.x0 + cr.x1) / 2, cz = (cr.z0 + cr.z1) / 2;
   const panel = pbr('plaster', { rx: 3, ry: 1.5, color: tint('#1c2a44', 0.9) });
-  const crFloor = new THREE.Mesh(new THREE.PlaneGeometry(cr.x1 - cr.x0, cr.z1 - cr.z0), style.floor); crFloor.rotation.x = -Math.PI / 2; crFloor.position.set(cx, 0.002, cz); group.add(crFloor);
+  const crFloor = new THREE.Mesh(new THREE.PlaneGeometry(cr.x1 - cr.x0, cr.z1 - cr.z0), roomFloor); crFloor.rotation.x = -Math.PI / 2; crFloor.position.set(cx, 0.002, cz); group.add(crFloor);
+  const zod = zodiacInlay(7.4); zod.position.set(cx, 0.01, cz); group.add(zod); // the dome's circle, drawn on the floor
+  panelRun(group, cr.x0 + 0.1, cr.z0 + 0.04, cr.x1 - 0.1, cr.z0 + 0.04, 0, greenWood, 0);
+  panelRun(group, cr.x0 + 0.1, cr.z1 - 0.04, cr.x1 - 0.1, cr.z1 - 0.04, 0, greenWood, Math.PI);
+  for (const [a, b] of [[cr.z0 + 0.1, R_DOOR - DOOR_W / 2], [R_DOOR + DOOR_W / 2, cr.z1 - 0.1]]) panelRun(group, cr.x0 + 0.04, a, cr.x0 + 0.04, b, 0, greenWood, Math.PI / 2);
+  // a tall bookcase and a flat chart chest on the near wall, an observer's chair at the eyepiece
+  put(group, bookshelf(2.4, 2.4), cx - 2.6, 0, cr.z0 + 0.25); colliders.push({ minX: cx - 3.8, maxX: cx - 1.4, minZ: cr.z0, maxZ: cr.z0 + 0.5 });
+  const chest = new THREE.Group();
+  boxAt(chest, 1.6, 0.9, 0.7, darkWood, 0, 0.45, 0);
+  for (let k = 0; k < 4; k++) { boxAt(chest, 1.5, 0.17, 0.02, greenWood, 0, 0.14 + k * 0.2, 0.36); boxAt(chest, 0.22, 0.03, 0.03, brass(), 0, 0.14 + k * 0.2, 0.38); }
+  const rolled = std(0xd8cba8, { roughness: 0.9 });
+  for (let k = 0; k < 3; k++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 10), rolled); r.rotation.z = Math.PI / 2; r.position.set(0.05 * k, 0.95, -0.12 + k * 0.11); chest.add(r); }
+  put(group, noRaycast(chest), cx + 0.2, 0, cr.z0 + 0.4); colliders.push({ minX: cx - 0.6, maxX: cx + 1.0, minZ: cr.z0, maxZ: cr.z0 + 0.8 });
+  put(group, armchair(), cx - 0.3, 0, cz + 1.0, faceToward(cx - 0.3, cz + 1.0, cx + 1.2, cz - 0.4)); colliders.push({ minX: cx - 0.7, maxX: cx + 0.1, minZ: cz + 0.6, maxZ: cz + 1.4 });
   wall(cr.x1 + T / 2, cz, T, cr.z1 - cr.z0 + T, crH, panel); wall(cx, cr.z0 - T / 2, cr.x1 - cr.x0 + T, T, crH, panel); wall(cx, cr.z1 + T / 2, cr.x1 - cr.x0 + T, T, crH, panel);
   const shape = new THREE.Shape(); shape.moveTo(-4.9, -5); shape.lineTo(4.9, -5); shape.lineTo(4.9, 5); shape.lineTo(-4.9, 5); shape.lineTo(-4.9, -5);
   const hole = new THREE.Path(); hole.absarc(0, 0, 4.7, 0, Math.PI * 2, true); shape.holes.push(hole);
-  const crCeil = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), std(0x101828, { side: THREE.DoubleSide })); crCeil.rotation.x = Math.PI / 2; crCeil.position.set(cx, crH, cz); group.add(crCeil);
+  const ringTex = starCeiling().clone(); ringTex.wrapS = ringTex.wrapT = THREE.RepeatWrapping; ringTex.repeat.set(0.1, 0.05); ringTex.offset.set(0.5, 0.5); // painted stars around the dome
+  const crCeil = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), new THREE.MeshBasicMaterial({ map: ringTex, side: THREE.DoubleSide, toneMapped: false, color: 0x8088a8 })); crCeil.rotation.x = Math.PI / 2; crCeil.position.set(cx, crH, cz); group.add(crCeil);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(4.7, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: nightSkyTexture({ moon: true }), side: THREE.BackSide, toneMapped: false }));
   dome.position.set(cx, crH, cz); dome.scale.y = 0.8; dome.raycast = () => {}; group.add(dome);
   for (let i = 0; i < 12; i++) { // dome ribs
@@ -466,7 +613,7 @@ export function buildEra2Wing(group, colliders, kit) {
     const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.05, 5), std(0x3a2a18, { metalness: 0.5 })); rib.raycast = () => {}; group.add(rib);
   }
   const domeRim = new THREE.Mesh(new THREE.TorusGeometry(4.7, 0.12, 8, 64), brass()); domeRim.rotation.x = Math.PI / 2; domeRim.position.set(cx, crH, cz); group.add(domeRim);
-  boxAt(group, 0.08, 2.2, cr.z1 - cr.z0, greenWood, cr.x1 - 0.04, 1.1, cz);
+  panelRun(group, cr.x1 - 0.04, cr.z0 + 0.1, cr.x1 - 0.04, cr.z1 - 0.1, 0, greenWood, -Math.PI / 2);
   const { group: dg, door } = doubleDoor(DOOR_W - 0.1, 3.4, { theme: 'observatory' });
   dg.position.set(7.9, 0, R_DOOR); dg.rotation.y = -Math.PI / 2; group.add(dg);
   doors.add(door, dg, { allow: true });
@@ -474,7 +621,7 @@ export function buildEra2Wing(group, colliders, kit) {
   colliders.push({ minX: cx + 1.2 - 0.7, maxX: cx + 1.2 + 0.7, minZ: cz - 0.4 - 0.7, maxZ: cz - 0.4 + 0.7 });
   put(group, planetWheel(3.4), cx, crH + 2.4, cz);
   chains(group, [cx], crH + 3.7, crH + 2.4, cz);
-  for (const [x, z, r] of [[cr.x1 - 0.06, cz - 3, -Math.PI / 2], [cr.x1 - 0.06, cz + 3, -Math.PI / 2], [cx - 2.5, cr.z0 + 0.06, 0], [cx + 2.5, cr.z0 + 0.06, 0], [cx + 2.5, cr.z1 - 0.06, Math.PI]]) put(group, sconce({ color: 0xffd090 }), x, 2.8, z, r);
+  for (const [x, z, r] of [[cr.x1 - 0.06, cz - 3, -Math.PI / 2], [cr.x1 - 0.06, cz + 3, -Math.PI / 2], [cx + 0.2, cr.z0 + 0.06, 0], [cx + 2.5, cr.z0 + 0.06, 0], [cx + 2.5, cr.z1 - 0.06, Math.PI]]) put(group, sconce({ color: 0xffd090 }), x, 2.8, z, r);
   put(group, framedArt(2.2, 1.4, drawStarChart, 0xb8893a), cr.x1 - 0.05, 2.4, cz, -Math.PI / 2);
   put(group, readingTable(darkWood), cx + 3.0, 0, cr.z0 + 0.9); colliders.push({ minX: cx + 2.15, maxX: cx + 3.85, minZ: cr.z0 + 0.4, maxZ: cr.z0 + 1.4 });
   put(group, celestialGlobe(0.4), cx + 3.4, 1.4, cr.z1 - 0.9);
@@ -484,7 +631,7 @@ export function buildEra2Wing(group, colliders, kit) {
   const RISE = 1.2, STEP = 0.15, RUN = 0.4, NSTEP = Math.round(RISE / STEP), STAIR_END = -8 - NSTEP * RUN;
   const raised = [];
   const runnerMat = std(0x1b2c55, { roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  function raisedRoom({ z0, z1, doorZ, wallMat, title }) {
+  function raisedRoom({ z0, z1, doorZ, wallMat, title, vault, floor = roomFloor }) {
     const x0 = -18, x1 = -8.2, rcx = (x0 + x1) / 2, rcz = (z0 + z1) / 2;
     const block = std(0x1e140c, { roughness: 0.7 });
     boxAt(group, STAIR_END - x0, RISE, z1 - z0, block, (x0 + STAIR_END) / 2, RISE / 2, rcz);
@@ -492,7 +639,7 @@ export function buildEra2Wing(group, colliders, kit) {
       boxAt(group, -8 - STAIR_END, RISE, b - a, block, (STAIR_END - 8) / 2, RISE / 2, (a + b) / 2);
       colliders.push({ minX: STAIR_END, maxX: -8, minZ: a, maxZ: b });
     }
-    const floorPart = (ax, bx, az, bz) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az), style.floor); f.rotation.x = -Math.PI / 2; f.position.set((ax + bx) / 2, RISE + 0.003, (az + bz) / 2); group.add(f); };
+    const floorPart = (ax, bx, az, bz) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(bx - ax, bz - az), floor); f.rotation.x = -Math.PI / 2; f.position.set((ax + bx) / 2, RISE + 0.003, (az + bz) / 2); group.add(f); };
     floorPart(x0, STAIR_END, z0, z1);
     floorPart(STAIR_END, x1, z0, doorZ - DOOR_W / 2);
     floorPart(STAIR_END, x1, doorZ + DOOR_W / 2, z1);
@@ -516,31 +663,57 @@ export function buildEra2Wing(group, colliders, kit) {
     }
     const wh = H - RISE;
     wall(x0 - T / 2, rcz, T, z1 - z0 + T, wh, wallMat, RISE); wall(rcx, z0 - T / 2, x1 - x0 + T, T, wh, wallMat, RISE); wall(rcx, z1 + T / 2, x1 - x0 + T, T, wh, wallMat, RISE);
-    boxAt(group, 0.08, 1.6, z1 - z0, greenWood, x0 + 0.04, RISE + 0.8, rcz);
-    const rc = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ map: starCeiling(), toneMapped: false, color: 0x7880a0 })); rc.rotation.x = Math.PI / 2; rc.position.set(rcx, H, rcz); rc.raycast = () => {}; group.add(rc);
+    // oak panelling on every wall (the hall side leaves the stair door open)
+    panelRun(group, x0 + 0.04, z0 + 0.1, x0 + 0.04, z1 - 0.1, RISE, greenWood, Math.PI / 2);
+    panelRun(group, x0 + 0.1, z0 + 0.04, x1 - 0.1, z0 + 0.04, RISE, greenWood, 0);
+    panelRun(group, x0 + 0.1, z1 - 0.04, x1 - 0.1, z1 - 0.04, RISE, greenWood, Math.PI);
+    for (const [a, b] of [[z0 + 0.1, doorZ - DOOR_W / 2], [doorZ + DOOR_W / 2, z1 - 0.1]]) panelRun(group, x1 - 0.04, a, x1 - 0.04, b, RISE, greenWood, -Math.PI / 2);
+    // a cornice, then a curved ceiling spanning the room's width
+    for (const [w, d, x, z] of [[x1 - x0, 0.3, rcx, z0 + 0.15], [x1 - x0, 0.3, rcx, z1 - 0.15], [0.3, z1 - z0, x0 + 0.15, rcz], [0.3, z1 - z0, x1 - 0.15, rcz]]) boxAt(group, w, 0.3, d, darkWood, x, H - 0.15, z);
+    const vaultY = barrelVault(group, { cx: rcx, cz: rcz, len: x1 - x0, span: z1 - z0, y: H, rise: 2.2, axis: 'x', endMat: wallMat, ribMat: darkWood, ribs: [-3, 0, 3], ...vault });
     put(group, label(title, 3.2, 0.5), x0 + 0.06, RISE + 3.9, rcz, Math.PI / 2);
     raised.push({ z0, z1, doorZ });
-    return { x0, x1, rcx, rcz, z0, z1 };
+    return { x0, x1, rcx, rcz, z0, z1, vaultY };
   }
   const nightWall = pbr('plaster', { rx: 3, ry: 1.5, color: tint('#141a28', 0.9) });
 
   // THE DARK STAR ROOM: the glowing ring hangs as a chandelier inside a brass armillary
-  const dr = raisedRoom({ z0: GZ + 3.2, z1: GZ + 12.8, doorZ: L1, wallMat: nightWall, title: 'THE DARK STAR ROOM' });
+  const milky = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/textures/era2/milky-way.webp`); milky.colorSpace = THREE.SRGBColorSpace;
+  const dr = raisedRoom({ z0: GZ + 3.2, z1: GZ + 12.8, doorZ: L1, wallMat: nightWall, title: 'THE DARK STAR ROOM',
+    vault: { mat: new THREE.MeshBasicMaterial({ map: milky, side: THREE.BackSide, toneMapped: false, color: 0x9098b0 }) } });
+  const rug = ringRug(4.6); rug.position.set(-14.4, RISE + 0.012, dr.rcz); group.add(rug);
+  put(group, chalkboard(2.6, 1.4), -12.2, RISE + 2.4, dr.z0 + 0.1, 0);
+  for (const [x, z] of [[-13.1, dr.z0 + 2.1], [-11.7, dr.z0 + 2.5]]) { // two leather chairs turned toward the dark star
+    put(group, armchair(), x, RISE, z, faceToward(x, z, -14.4, dr.rcz)); colliders.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.42, maxZ: z + 0.42 });
+  }
   const bh = noRaycast(blackHoleRing(0.85)); bh.position.set(-14.4, RISE + 3.0, dr.rcz); bh.rotation.y = Math.PI / 2; bh.userData.spin = 0.08; group.add(bh);
-  chains(group, [-14.4], H, RISE + 4.35, dr.rcz);
+  chains(group, [-14.4], dr.vaultY(0), RISE + 4.35, dr.rcz);
   // a ring of faint stars around it, as if bent by its pull
   const sp = [], N = 160;
   for (let i = 0; i < N; i++) { const a = rnd() * Math.PI * 2, r = 1.6 + Math.pow(rnd(), 2) * 1.6; sp.push(-14.4 + (rnd() - 0.5) * 0.4, RISE + 3.0 + Math.sin(a) * r, dr.rcz + Math.cos(a) * r); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
   const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfff0d0, size: 0.04, transparent: true, opacity: 0.85 })); stars.raycast = () => {}; group.add(stars);
   const floorGlow = new THREE.Mesh(new THREE.CircleGeometry(2.2, 48), basic(0xff8a30, { transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending }));
-  floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(-14.4, RISE + 0.01, dr.rcz); floorGlow.raycast = () => {}; group.add(floorGlow);
+  floorGlow.rotation.x = -Math.PI / 2; floorGlow.position.set(-14.4, RISE + 0.03, dr.rcz); floorGlow.raycast = () => {}; group.add(floorGlow);
   for (const [z, r] of [[dr.z0 + 1.2, 0.3], [dr.z1 - 1.2, -0.3]]) { put(group, radioDish(0.9), -16.8, RISE, z, Math.PI / 2 + r); colliders.push({ minX: -17.3, maxX: -16.3, minZ: z - 0.5, maxZ: z + 0.5 }); }
   for (const z of [dr.z0 + 0.06, dr.z1 - 0.06]) put(group, framedArt(1.4, 1.4, drawPlate, 0x2a2a2a), -15.6, RISE + 2.2, z, z < dr.rcz ? 0 : Math.PI);
   put(group, framedArt(2.4, 1.5, drawStarChart, 0xb8893a), -17.95, RISE + 2.3, dr.rcz, Math.PI / 2);
 
   // THE CABINET OF LIFE: a glass-bead helix the height of the room, drawers, bell jars, a microscope
-  const lr = raisedRoom({ z0: GZ - 8.8, z1: GZ + 0.8, doorZ: L2, wallMat: nightWall, title: 'THE CABINET OF LIFE' });
+  // a Victorian glasshouse: iron ribs and glass over the night sky, ferns and palms, specimen jars on chains
+  const iron = std(0x1d1a17, { metalness: 0.7, roughness: 0.45 });
+  const lr = raisedRoom({ z0: GZ - 8.8, z1: GZ + 0.8, doorZ: L2, wallMat: nightWall, title: 'THE CABINET OF LIFE',
+    floor: pbr('marbleTiles', { rx: 3, ry: 3, color: tint('#6f8068', 0.7), roughness: 0.5 }),
+    vault: { rise: 2.6, mat: new THREE.MeshBasicMaterial({ map: nightSkyTexture({ moon: false, tint: '#0a1a1e' }), side: THREE.BackSide, toneMapped: false, color: 0xa8c8c0 }),
+      ribMat: iron, ribs: [-4.2, -3, -1.8, -0.6, 0.6, 1.8, 3, 4.2] } });
+  for (let s = -4; s <= 4; s += 1) { // glazing bars running the length of the roof
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, lr.x1 - lr.x0, 5), iron);
+    bar.rotation.z = Math.PI / 2; bar.position.set(lr.rcx, lr.vaultY(s) - 0.05, lr.rcz + s); bar.raycast = () => {}; group.add(bar);
+  }
+  const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(lr.x1 - lr.x0, lr.z1 - lr.z0), new THREE.MeshBasicMaterial({ color: 0x7ab8a8, transparent: true, opacity: 0.05, depthWrite: false }));
+  glassPane.rotation.x = Math.PI / 2; glassPane.position.set(lr.rcx, H, lr.rcz); glassPane.raycast = () => {}; group.add(glassPane);
+  for (const [x, z] of [[-9.3, lr.z0 + 0.8], [-9.3, lr.z1 - 0.8], [-17.3, lr.z1 - 0.45]]) { put(group, palm(), x, RISE, z, rnd() * 6); colliders.push({ minX: x - 0.38, maxX: x + 0.38, minZ: z - 0.38, maxZ: z + 0.38 }); }
+  for (const [x, z, k] of [[-9.0, lr.rcz - 1.9, 1], [-9.0, lr.rcz + 1.9, 0.9], [-16.9, lr.rcz - 2.3, 1.1], [-12.4, lr.z0 + 0.5, 0.95]]) { put(group, fern(k), x, RISE, z, rnd() * 6); colliders.push({ minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 }); }
   const helix = noRaycast(dnaHelix(H - RISE - 0.5, 0.45, { turns: 4, perTurn: 14, bead: 0.07, glass: true }));
   helix.position.set(-14.6, RISE + (H - RISE) / 2, lr.rcz); helix.userData.spin = 0.12; group.add(helix);
   put(group, glowSprite(0x8ad0ff, 3.5, 0.18), -14.6, RISE + 2.4, lr.rcz);
@@ -556,7 +729,10 @@ export function buildEra2Wing(group, colliders, kit) {
   put(group, noRaycast(bellJar(sprig())), tx, RISE + 0.855, tz - 1.1);
   put(group, noRaycast(bellJar(dnaHelix(0.3, 0.06, { turns: 2, perTurn: 10, bead: 0.02 }))), tx, RISE + 0.855, tz + 0.1);
   put(group, noRaycast(microscope(1.2)), tx, RISE + 0.855, tz + 1.1, Math.PI / 2);
-  for (const z of [lr.z1 - 0.06]) for (const x of [-15.8, -14.2]) put(group, framedArt(1.1, 1.5, drawBotany, 0x8a6a2c), x, RISE + 2.2, z, Math.PI);
+  for (const z of [lr.z1 - 0.06]) for (const x of [-15.8, -14.2]) put(group, framedArt(1.1, 1.5, drawBotany, 0x8a6a2c), x, RISE + 2.4, z, Math.PI);
+  for (const [x, z, inside] of [[-12.3, lr.rcz - 2.6, sprig()], [-16.4, lr.rcz + 0.2, dnaHelix(0.24, 0.05, { turns: 2, perTurn: 10, bead: 0.018 })], [-12.6, lr.rcz + 2.3, sprig()]]) {
+    put(group, hangingJar(inside), x, RISE + 3.3, z); chains(group, [x], lr.vaultY(z - lr.rcz), RISE + 3.3, z);
+  }
 
   // ground heights for the stairs and raised rooms
   const ground = (x, z) => {
