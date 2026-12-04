@@ -455,7 +455,7 @@ export function createBlackjack3D(ctx) {
   }
 
   showGhostBet();
-  room.lookFrom?.(frame.localToWorld(P(0, -0.12, 2.1 - topY)), frame.localToWorld(P(0, 1.16, 0)));
+  room.lookFrom?.(frame.localToWorld(P(0, -0.12, 2.1 - topY)), frame.localToWorld(P(0, 1.16, 0)), { onTable: true });
 
   const idle = () => phase === 'bet' || phase === 'done';
   const h = () => hands[cur];

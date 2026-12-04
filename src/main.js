@@ -109,7 +109,7 @@ interactions.onInteract('quiz', ({ eraId }) => {
 
 // The casino is a room of the museum (east wing, built in this same scene by the casino module):
 // walk through its doors in the rotunda, walk back out through them. Seated at a table, the player
-// controller is paused so the mouse is free for the table; that unlock is not a pause.
+// controller is paused (the casino looks around with the mouse itself); losing the mouse there is not a pause.
 let casinoSeated = false;
 const casinoWing = mountCasinoWing({
   scene, camera, renderer, uiRoot: document.body,
@@ -117,7 +117,7 @@ const casinoWing = mountCasinoWing({
   getCoins: () => gameStore.getSnapshot().coins,
   onCasinoResult: (r) => bus.emit(EVENTS.CASINO_RESULT, r),
   player: {
-    setEnabled(on) { casinoSeated = !on; player.setEnabled(on); interactions.setEnabled(on); },
+    setEnabled(on, keepLock) { casinoSeated = !on; player.controls.enabled = on; player.setEnabled(on, keepLock); interactions.setEnabled(on); },
     lock: () => player.lock(),
     setColliders: (list) => player.setColliders(list),
   },
