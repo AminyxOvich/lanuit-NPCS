@@ -12,6 +12,7 @@ import { createInteractions } from './world/interactions.js';
 import { mountHud } from './ui/hud.js';
 import { openOverlay, isOverlayOpen } from './ui/overlay.js';
 import { mountExhibitPanel } from './ui/exhibitPanel.js';
+import { mountTouchControls, isTouchDevice } from './ui/touchControls.js';
 import { mountQuiz } from './features/quiz/index.js';
 import { mountCasino } from './features/casino/index.js';
 import { mountFactCheck } from './features/factcheck/index.js';
@@ -69,11 +70,14 @@ interactions.onInteract('portal', ({ eraId, locked }) => {
 });
 interactions.onInteract('return', () => goHub());
 
-interactions.onInteract('exhibit', ({ exhibitId, eraId }) => {
-  const era = getEra(eraId), exhibit = era.exhibits.find((e) => e.id === exhibitId);
+function openExhibit(exhibitId, eraId) {
+  const era = getEra(eraId), exhibit = era?.exhibits.find((e) => e.id === exhibitId);
+  if (!exhibit) return false;
   openOverlay('exhibit', ({ root }) => mountExhibitPanel({ root, exhibit, era }), { title: 'Exhibit' });
   bus.emit(EVENTS.EXHIBIT_OPENED, { exhibit, eraId });
-});
+  return true;
+}
+interactions.onInteract('exhibit', ({ exhibitId, eraId }) => openExhibit(exhibitId, eraId));
 
 interactions.onInteract('anomaly', ({ anomalyId, eraId }) => {
   const anomaly = checkAnomaly(eraId, anomalyId);
@@ -126,9 +130,53 @@ bus.on(EVENTS.FAILURE_CHOICES, ({ eraId }) => {
 
 bus.on(EVENTS.ERA_UNLOCKED, () => museum.refreshPortals(gameStore.getSnapshot().unlockedEras));
 
-bus.on(EVENTS.OVERLAY_OPENED, () => { player.setEnabled(false); interactions.setEnabled(false); });
+// ---------- touch screens: move pad + E button ----------
+let touch = null;
+if (isTouchDevice()) {
+  const el = document.createElement('div');
+  el.className = 'touch-controls';
+  document.body.append(el);
+  touch = mountTouchControls(el);
+}
+
+// ---------- AI assistant commands (MCP -> /api/commands -> game) ----------
+// The game stays in charge: commands that would skip progression are refused and explained.
+const COMMAND_HANDLERS = {
+  go_to_era: ({ eraId }) => {
+    const era = getEra(eraId);
+    if (!era) return `Unknown era "${eraId}".`;
+    if (!gameStore.getSnapshot().unlockedEras.includes(eraId)) return `${era.label} is still locked: it has to be earned in the game.`;
+    enterEra(eraId); return `Taking you to ${era.label}.`;
+  },
+  go_to_hub: () => { goHub(); return 'Back to the hub.'; },
+  open_exhibit: ({ exhibitId }) => {
+    const era = CONTENT.eras.find((e) => e.exhibits.some((x) => x.id === exhibitId));
+    if (!era) return `No exhibit "${exhibitId}" in the museum.`;
+    if (!gameStore.getSnapshot().unlockedEras.includes(era.id)) return 'That exhibit is in an era you have not unlocked yet.';
+    openExhibit(exhibitId, era.id); return null;
+  },
+  mascot_say: ({ text }) => { bus.emit(EVENTS.MASCOT_SAY, { text: `(AI assistant) ${text}` }); return null; },
+};
+let commandFailures = 0;
+async function pollCommands() {
+  try {
+    const r = await fetch(`/api/commands?session=${encodeURIComponent(gameStore.getSnapshot().sessionId)}`, { cache: 'no-store' });
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('no bridge');
+    commandFailures = 0;
+    for (const cmd of (await r.json()).commands || []) {
+      const fn = COMMAND_HANDLERS[cmd.action];
+      if (!fn) continue;
+      const note = fn(cmd.args || {});
+      if (note) bus.emit(EVENTS.TOAST, { text: `AI assistant: ${note}` });
+    }
+  } catch { commandFailures++; }
+  // Static hosting has no bridge: stop asking after a few failures.
+  if (commandFailures < 5) setTimeout(pollCommands, 1500);
+}
+
+bus.on(EVENTS.OVERLAY_OPENED, () => { player.setEnabled(false); interactions.setEnabled(false); touch?.setVisible(false); });
 bus.on(EVENTS.OVERLAY_CLOSED, ({ name }) => {
-  player.setEnabled(true); interactions.setEnabled(true);
+  player.setEnabled(true); interactions.setEnabled(true); touch?.setVisible(true);
   const s = gameStore.getSnapshot();
   // Casino closed while still stuck on a failed quiz -> offer the choices again.
   if (name === 'casino' && s.failedQuiz[s.currentEra] && !s.unlockedEras.includes(CONTENT.eras[CONTENT.eras.findIndex((e) => e.id === s.currentEra) + 1]?.id)) {
@@ -148,6 +196,7 @@ player.setColliders(museum.colliders());
 const saved = gameStore.getSnapshot();
 if (saved.currentRoom === 'gallery') await enterEra(saved.currentEra); else goHub();
 hud.showStart(() => player.lock());
+pollCommands();
 
 const clock = new THREE.Clock();
 let nearbyTimer = 0;

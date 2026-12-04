@@ -119,5 +119,13 @@ a { color: var(--gold); }
 .quiz-review li { margin-bottom: 6px; } .quiz-review li.ok { color: var(--green); } .quiz-review li.bad { color: var(--coral); }
 .quiz-review small { color: var(--muted); }
 
+/* touch controls (Person 5) */
+.touch-controls[hidden] { display: none; }
+.touch-pad { position: fixed; right: 24px; bottom: 28px; width: 128px; height: 128px; border-radius: 50%; background: #161922aa; border: 2px solid var(--line); z-index: 8; touch-action: none; display: grid; place-items: center; }
+.touch-knob { width: 54px; height: 54px; border-radius: 50%; background: var(--gold); opacity: .85; pointer-events: none; transition: transform .05s; }
+.touch-act { position: fixed; right: 170px; bottom: 60px; width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--gold); background: #161922cc; color: var(--gold); font: 700 22px var(--font); z-index: 8; touch-action: none; }
+#world { touch-action: none; }
+@media (max-width: 640px) { .touch-pad { right: 16px; bottom: 150px; width: 112px; height: 112px; } .touch-act { right: 140px; bottom: 175px; } }
+
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 @media (max-width: 640px) { .hud-loc { display: none; } }
