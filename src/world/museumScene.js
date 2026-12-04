@@ -586,7 +586,7 @@ function telescope() {
 
 function buildGalleryShell(group, colliders, era, style, doors, cam) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
-  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
+  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors, cam });
   if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
@@ -875,7 +875,7 @@ export function createMuseum(scene) {
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
     const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir, get camera() { return mainCam; } } });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
     guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);
@@ -1030,7 +1030,7 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
-      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30);
+      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30 && galleryStyleNow?.kind !== 'labs'); // era 3 has its own guide, ECHO
       for (const w of animated.wave) w(time);
       for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
       for (const f of animated.flicker) {

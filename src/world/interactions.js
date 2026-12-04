@@ -1,6 +1,7 @@
 // OWNER: Person 2 + 5. Crosshair raycast + "E to interact".
 // Any mesh becomes interactive by setting:
 //   mesh.userData.interact = { type: 'exhibit' | 'portal' | 'quiz' | 'casino' | 'factcheck' | 'anomaly' | 'return', label: 'Read', ...data }
+// The world can also make a prop usable on its own: { type: 'world', label, use(info, target) } (no handler needed).
 // main.js registers one handler per type with onInteract(type, fn).
 import * as THREE from 'three';
 import { bus, EVENTS } from '../core/events.js';
@@ -36,7 +37,7 @@ export function createInteractions(camera, scene) {
     if (!enabled || (e.code !== 'KeyE' && e.code !== 'Enter') || !focused) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const info = focused.userData.interact;
-    const fn = handlers.get(info.type);
+    const fn = handlers.get(info.type) || (info.type === 'world' && info.use);
     if (fn) fn(info, focused); else console.warn(`[interact] no handler for type "${info.type}"`);
   });
 
