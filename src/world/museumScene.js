@@ -29,6 +29,7 @@ import { palm, bookshelf, framedArt, drawOldMap, drawStarChart, globeOnStand, or
 import { triggerInteract } from './interactions.js';
 import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
+import { createGuide } from './guide.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
 import { buildEra2Wing, exhibitModel2 } from './era2.js';
 
@@ -782,6 +783,7 @@ export function createMuseum(scene) {
   const portalRenderer = createPortalRenderer({ scale: 0.6 });
   const hub = new THREE.Group(); hub.name = 'hub'; scene.add(hub);
   let chrono = null; // hub hologram (buildHubFixtures)
+  const guide = createGuide(scene, groundAt); // Chrono in the gallery, already in each room you enter (guide.js)
   const hubColliders = [], hubInteractables = [], hubPortals = new Map(), sideDoors = [];
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
@@ -860,6 +862,7 @@ export function createMuseum(scene) {
     const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
+    guide.setSpots(built.layout?.guideSpots);
     galleryLights.forEach((l, i) => {
       l.color.set(built.style.light);
       const at = built.layout?.lights?.[i];
@@ -1011,6 +1014,7 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
+      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30);
       for (const w of animated.wave) w(time);
       for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
       for (const f of animated.flicker) {
