@@ -1,37 +1,52 @@
 // OWNER: Person 4 (MCP) + Person 5. The bridge between the browser game and the MCP server.
 //   POST /api/state     <- the game posts its snapshot (gameStore.js does this automatically)
 //   GET  /api/state     -> latest snapshot (?session=<id> for a specific one)
-//   POST /api/commands  <- MCP enqueues an action command for the active visitor
-//   GET  /api/commands  -> browser polls pending commands (?session=<id>&types=...)
+//   POST /api/commands  <- MCP enqueues an action for the visitor: { type, payload, sessionId? }
+//   GET  /api/commands  -> the browser takes its pending commands (?session=<id>&types=a,b)
 //   POST /mcp           -> online HTTP MCP JSON-RPC 2.0 transport
 //   GET  /mcp           -> MCP server discovery & tool metadata
 // In-memory only (no database, by design). Used by vite.config.js (dev) and server/index.mjs (prod).
+//
+// Commands are whitelisted and their payloads validated here, then checked again in the game,
+// which refuses anything that would skip progression (e.g. a locked era).
+// Who consumes what:  mascot (P4): mascot_say, highlight_exhibit
+//                     main.js (P5): teleport_to_era, go_to_hub, open_exhibit
 import { randomUUID } from 'node:crypto';
 import { createMcpServer, MCP_TOOLS, sanitizeText } from './mcp/core.mjs';
 
-//   POST /api/commands  <- an AI tool asks the game to DO something: { action, args, session? }
-//   GET  /api/commands?session=<id>  -> the game takes its pending commands (the queue is emptied)
-// Commands are validated here (whitelist + argument checks) and again in the game, which also
-// refuses anything that would skip progression (e.g. jumping to a locked era).
-
-const sessions = new Map(); // sessionId -> snapshot
-const queues = new Map();   // sessionId -> [command]
+const sessions = new Map();      // sessionId -> snapshot
+const commandQueues = new Map(); // sessionId -> [command]
 let latest = null;
 const MAX_BODY = 32_000;
 const MAX_QUEUE = 10;
 const ID = /^[a-z0-9-]{1,40}$/i;
+const MOODS = ['neutral', 'happy', 'alert'];
 
-/** Allowed actions and how to validate their arguments. Returns a cleaned args object or throws. */
-export const COMMANDS = Object.freeze({
-  go_to_era: (a) => { if (!ID.test(a?.eraId || '')) throw new Error('eraId is required, e.g. "2016-2025"'); return { eraId: a.eraId }; },
-  go_to_hub: () => ({}),
-  open_exhibit: (a) => { if (!ID.test(a?.exhibitId || '')) throw new Error('exhibitId is required, e.g. "higgs"'); return { exhibitId: a.exhibitId }; },
-  mascot_say: (a) => {
-    const text = String(a?.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
-    if (!text) throw new Error('text is required (max 200 characters)');
-    return { text };
+const needId = (v, name, example) => {
+  if (!ID.test(String(v || ''))) throw new Error(`${name} is required, e.g. "${example}"`);
+  return String(v);
+};
+
+/** Allowed command types and their payload validators (return a cleaned payload or throw). */
+const COMMANDS = Object.freeze({
+  mascot_say: (p) => {
+    const text = sanitizeText(p?.text, 220);
+    if (!text) throw new Error('payload.text is required (max 220 characters)');
+    return { text, mood: MOODS.includes(p?.mood) ? p.mood : 'neutral' };
   },
+  highlight_exhibit: (p) => ({
+    exhibitId: needId(p?.exhibitId, 'payload.exhibitId', 'higgs'),
+    exhibitTitle: sanitizeText(p?.exhibitTitle, 120),
+    eraId: p?.eraId ? needId(p.eraId, 'payload.eraId', '2006-2015') : undefined,
+    eraLabel: sanitizeText(p?.eraLabel, 40),
+  }),
+  teleport_to_era: (p) => ({ eraId: needId(p?.eraId, 'payload.eraId', '2016-2025'), eraLabel: sanitizeText(p?.eraLabel, 40) }),
+  go_to_hub: () => ({}),
+  open_exhibit: (p) => ({ exhibitId: needId(p?.exhibitId, 'payload.exhibitId', 'higgs') }),
 });
+export const ALLOWED_COMMANDS = new Set(Object.keys(COMMANDS));
+// Older names, still accepted: { action, args, session }.
+const LEGACY = { go_to_era: 'teleport_to_era' };
 
 function send(res, status, body, extraHeaders = {}) {
   res.writeHead(status, {
@@ -60,27 +75,24 @@ function getLatestOrSession(id) {
   return id ? sessions.get(id) || null : (latest && sessions.get(latest)) || null;
 }
 
-function enqueueCommand(sessionId, { type, payload = {} }) {
+/** Queue a command. Throws on an unknown type or bad payload; { queued:false } when no player is connected. */
+export function enqueueCommand(sessionId, { type, payload = {} } = {}) {
+  const check = COMMANDS[type];
+  if (!check) throw new Error(`Unsupported command type "${type}". Allowed: ${[...ALLOWED_COMMANDS].join(', ')}`);
+  const clean = check(payload && typeof payload === 'object' ? payload : {});
   const targetSession = sessionId || latest;
   if (!targetSession || !sessions.has(targetSession)) {
-    return { queued: false, error: 'No active player session' };
-  }
-  if (!ALLOWED_COMMANDS.has(type)) {
-    throw new Error(`Unsupported command type "${type}"`);
+    return { queued: false, error: 'No active player session. Open the game in a browser.' };
   }
   const queue = commandQueues.get(targetSession) || [];
-  const cmd = {
-    id: randomUUID().slice(0, 8),
-    type,
-    payload: payload && typeof payload === 'object' ? payload : {},
-    createdAt: new Date().toISOString(),
-  };
+  const cmd = { id: randomUUID().slice(0, 8), type, payload: clean, createdAt: new Date().toISOString() };
   queue.push(cmd);
   while (queue.length > MAX_QUEUE) queue.shift();
   commandQueues.set(targetSession, queue);
-  return { queued: true, id: cmd.id };
+  return { queued: true, id: cmd.id, type, payload: clean };
 }
 
+/** Take the pending commands of a session, optionally only some types (the rest stay queued). */
 function popCommands(sessionId, typesFilter) {
   const targetSession = sessionId || latest;
   if (!targetSession) return [];
@@ -92,10 +104,7 @@ function popCommands(sessionId, typesFilter) {
   }
   const matched = [];
   const remaining = [];
-  for (const cmd of queue) {
-    if (typesFilter.has(cmd.type)) matched.push(cmd);
-    else remaining.push(cmd);
-  }
+  for (const cmd of queue) (typesFilter.has(cmd.type) ? matched : remaining).push(cmd);
   commandQueues.set(targetSession, remaining);
   return matched;
 }
@@ -114,50 +123,6 @@ const MCP_CORS = {
 /** Connect-style middleware. Returns true if it handled the request. */
 export async function handleStateRequest(req, res) {
   const url = new URL(req.url, 'http://localhost');
-async function readJson(req) {
-  let raw = '';
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > MAX_BODY) { const e = new Error('Too large'); e.status = 413; throw e; }
-  }
-  return JSON.parse(raw);
-}
-
-/** Queue a command for a session (default: the latest connected player). Used by HTTP and by the MCP server. */
-export function queueCommand({ action, args = {}, session } = {}) {
-  const check = COMMANDS[action];
-  if (!check) throw new Error(`Unknown action "${action}". Allowed: ${Object.keys(COMMANDS).join(', ')}`);
-  const target = session || latest;
-  if (!target || !sessions.has(target)) throw new Error('No player connected yet. Open the game in a browser.');
-  const cmd = { id: Math.random().toString(36).slice(2, 10), action, args: check(args), at: new Date().toISOString() };
-  const q = queues.get(target) || [];
-  q.push(cmd);
-  queues.set(target, q.slice(-MAX_QUEUE));
-  return { queued: true, id: cmd.id, session: target, action, args: cmd.args };
-}
-
-async function handleCommands(req, res, url) {
-  if (req.method === 'GET') {
-    const id = url.searchParams.get('session') || '';
-    const q = queues.get(id) || [];
-    queues.delete(id);
-    send(res, 200, { commands: q });
-    return true;
-  }
-  if (req.method === 'POST') {
-    try { send(res, 200, queueCommand(await readJson(req))); }
-    catch (err) { send(res, err.status || 400, { error: String(err.message || err) }); }
-    return true;
-  }
-  send(res, 405, { error: 'Method not allowed' });
-  return true;
-}
-
-/** Connect-style middleware. Returns true if it handled the request. */
-export async function handleStateRequest(req, res) {
-  const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/api/commands') return handleCommands(req, res, url);
-  if (url.pathname !== '/api/state') return false;
 
   if (url.pathname === '/api/state') {
     if (req.method === 'GET') {
@@ -175,8 +140,7 @@ export async function handleStateRequest(req, res) {
         snap.updatedAt = new Date().toISOString();
         sessions.set(cleanId, snap);
         latest = cleanId;
-        const pendingCount = commandQueues.get(cleanId)?.length || 0;
-        send(res, 200, { saved: true, pendingCommands: pendingCount });
+        send(res, 200, { saved: true, pendingCommands: commandQueues.get(cleanId)?.length || 0 });
       } catch (err) {
         send(res, err.status || 400, { error: String(err.message || err) });
       }
@@ -190,14 +154,14 @@ export async function handleStateRequest(req, res) {
     if (req.method === 'GET') {
       const typesRaw = url.searchParams.get('types');
       const types = typesRaw ? new Set(typesRaw.split(',').map((s) => s.trim()).filter(Boolean)) : null;
-      const commands = popCommands(url.searchParams.get('session'), types);
-      send(res, 200, { commands });
+      send(res, 200, { commands: popCommands(url.searchParams.get('session'), types) });
       return true;
     }
     if (req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const result = enqueueCommand(body.sessionId, { type: body.type, payload: body.payload });
+        const type = body.type || LEGACY[body.action] || body.action;
+        const result = enqueueCommand(body.sessionId || body.session, { type, payload: body.payload || body.args });
         send(res, result.queued ? 200 : 404, result);
       } catch (err) {
         send(res, err.status || 400, { error: String(err.message || err) });

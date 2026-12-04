@@ -58,8 +58,9 @@ Methods: `setLocation(era, room)`, `addXP(n)`, `addCoins(n)`, `unlockEra(era)`, 
 
 ## State bridge and AI commands
 - `POST /api/state`: the game posts its snapshot (automatic, debounced 250 ms). `GET /api/state[?session=id]`: latest snapshot, read by the MCP server.
-- `POST /api/commands` `{ action, args, session? }`: an AI tool asks the game to act. Whitelisted and validated in `server/stateBridge.mjs`:
-  `go_to_era {eraId}` · `go_to_hub` · `open_exhibit {exhibitId}` · `mascot_say {text}`.
+- `POST /api/commands` `{ type, payload, sessionId? }`: an AI tool asks the game to act. Whitelisted and validated in `server/stateBridge.mjs`:
+  `mascot_say {text, mood}` · `highlight_exhibit {exhibitId}` (Chrono reads these) · `teleport_to_era {eraId}` · `go_to_hub` · `open_exhibit {exhibitId}` (`main.js` reads these). Each reader asks only for its own types with `GET /api/commands?session=<id>&types=a,b`.
+- `POST /mcp`: the same MCP tools as `npm run mcp`, over HTTP JSON-RPC (for the online demo).
 - The game polls `GET /api/commands?session=<id>` every 1.5 s (`main.js`). It refuses commands that would skip progression (locked eras) and tells the player in a toast. On static hosting the poll stops after 5 failures.
 - Deploy on a Node host (`render.yaml`) so both endpoints exist in production.
 

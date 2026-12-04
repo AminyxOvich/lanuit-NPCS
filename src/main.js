@@ -141,8 +141,10 @@ if (isTouchDevice()) {
 
 // ---------- AI assistant commands (MCP -> /api/commands -> game) ----------
 // The game stays in charge: commands that would skip progression are refused and explained.
+// Format { type, payload } (see server/stateBridge.mjs). main.js only takes the navigation
+// types; mascot_say and highlight_exhibit are left in the queue for Chrono (features/mascot).
 const COMMAND_HANDLERS = {
-  go_to_era: ({ eraId }) => {
+  teleport_to_era: ({ eraId }) => {
     const era = getEra(eraId);
     if (!era) return `Unknown era "${eraId}".`;
     if (!gameStore.getSnapshot().unlockedEras.includes(eraId)) return `${era.label} is still locked: it has to be earned in the game.`;
@@ -155,18 +157,18 @@ const COMMAND_HANDLERS = {
     if (!gameStore.getSnapshot().unlockedEras.includes(era.id)) return 'That exhibit is in an era you have not unlocked yet.';
     openExhibit(exhibitId, era.id); return null;
   },
-  mascot_say: ({ text }) => { bus.emit(EVENTS.MASCOT_SAY, { text: `(AI assistant) ${text}` }); return null; },
 };
+const COMMAND_TYPES = Object.keys(COMMAND_HANDLERS).join(',');
 let commandFailures = 0;
 async function pollCommands() {
   try {
-    const r = await fetch(`/api/commands?session=${encodeURIComponent(gameStore.getSnapshot().sessionId)}`, { cache: 'no-store' });
+    const r = await fetch(`/api/commands?session=${encodeURIComponent(gameStore.getSnapshot().sessionId)}&types=${COMMAND_TYPES}`, { cache: 'no-store' });
     if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('no bridge');
     commandFailures = 0;
     for (const cmd of (await r.json()).commands || []) {
-      const fn = COMMAND_HANDLERS[cmd.action];
+      const fn = COMMAND_HANDLERS[cmd.type];
       if (!fn) continue;
-      const note = fn(cmd.args || {});
+      const note = fn(cmd.payload || {});
       if (note) bus.emit(EVENTS.TOAST, { text: `AI assistant: ${note}` });
     }
   } catch { commandFailures++; }
