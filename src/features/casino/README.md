@@ -20,13 +20,18 @@ can preview the skins of earlier eras from the dock; later ones stay locked.
 2026–2046 are labelled *Scenario*.
 
 ## Playing at the 3D tables (`table3d/`)
-When WebGL works, every game is played in the 3D room itself, not in a panel. On the floor, walk
-with **WASD** (or the arrows) and drag to look around; a "**E** Play …" prompt floats over the table
-you face or point at, **E** sits you down, **Q** turns you to face it, **1-4** jump straight to slots,
-roulette, blackjack, poker. At a table, **Esc** stands you up, **Q** recenters the view after you
-looked around, **I** shows the history fact card, **M** mutes. The key bar at the bottom lists every
-action with its key, and hovering anything clickable shows a tooltip with what it does and its key
-(roulette cells show their payout).
+When WebGL works, every game is played in the 3D room itself, not in a panel. You arrive in a
+small foyer: the casino's double doors (the museum's own `doubleDoor`, 'casino' theme, from
+`src/world/doors.js`) swing open and you walk in. The floor then moves like the museum rooms
+(`walker.js`, same speeds as `src/world/playerController.js`): **WASD** (ZQSD on AZERTY) walk,
+**Shift** runs, arrows turn, click to look with the mouse (a crosshair shows; **Esc** frees the
+cursor), or drag to look. Tables and machines are solid. Near a table, or aiming at it, an
+"**E** Play … · **F** face the table" prompt appears: **E** sits you down, **F** turns you to face it.
+**1-4** still jump straight to slots, roulette, blackjack, poker. At a table, **Esc** stands you up
+(you are put back on your feet in front of it), **Q** recenters the view after you looked around,
+**I** shows the history fact card, **M** mutes. The key bar lists every action with its key, and
+hovering anything clickable shows a tooltip with what it does and its key (roulette cells show
+their payout). Digits use the physical keys, so AZERTY keyboards need no Shift.
 
 | Table | What happens in 3D | Keys |
 |---|---|---|
