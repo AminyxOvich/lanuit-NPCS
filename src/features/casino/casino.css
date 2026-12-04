@@ -326,3 +326,4 @@
 .casino-root.seated .vp-slot .card { width: 54px; height: 78px; }
 @keyframes seatIn { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .casino-root.seated .panel { animation: none; } }
+.casino-root.seated .hover-hint { display: none; } /* no "Play ..." label over the dealer while seated */

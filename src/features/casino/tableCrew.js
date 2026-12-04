@@ -132,7 +132,7 @@ export function addTableCrew(room, kind, { npcs = 3 } = {}) {
   const faceCentre = (obj, p) => { obj.position.copy(p); obj.lookAt(L.look.x, obj.position.y, L.look.z); };
 
   // the dealer: Chrono's hologram, a bit taller than a seated player
-  const dealer = createHologram({ scale: 1.12, intensity: 2.2, withBase: true });
+  const dealer = createHologram({ scale: 1.12, intensity: 1.5, withBase: true, pose: 'dealer' });
   faceCentre(dealer.group, L.dealer);
   crew.add(dealer.group);
 
@@ -166,7 +166,7 @@ export function addTableCrew(room, kind, { npcs = 3 } = {}) {
   crew.updateMatrixWorld(true);
   const eyeLocal = L.player.clone().setY(1.28);
   // look at the dealer, just above the felt: his head and the cards both stay in the top half (the game panel docks below)
-  const lookLocal = L.dealer.clone().setY(L.top + 0.3);
+  const lookLocal = L.dealer.clone().setY(L.top + 0.55);
   return {
     dealer,
     playerSeat: { eye: station.localToWorld(eyeLocal), look: station.localToWorld(lookLocal) },
