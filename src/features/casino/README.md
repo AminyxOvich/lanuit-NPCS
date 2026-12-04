@@ -19,6 +19,22 @@ can preview the skins of earlier eras from the dock; later ones stay locked.
 **History facts** appear beside each game (source: CasinoWow history of online casino games). Facts for
 2026–2046 are labelled *Scenario*.
 
+## Playing at the 3D tables (`table3d/`)
+When WebGL works, every game is played in the 3D room itself, not in a panel. Click a table or
+press **1** slots, **2** roulette, **3** blackjack, **4** poker. The camera takes your seat; drag to
+look around, **Esc** stands you up, **I** shows the history fact card, **M** mutes. The key bar at
+the bottom lists every action with its key (and the buttons work with a mouse or a finger).
+
+| Table | What happens in 3D | Keys |
+|---|---|---|
+| Slots (`slots3d.js`) | 3 detailed cabinets (pedestal, LED strips, chrome bezel, glass, credit display, button deck, lever, arched topper with chasing bulbs). 5 drum reels really spin and stop on the result; paylines glow on the glass; the jackpot wheel pops out of the topper. | Space spin · ↑↓ bet · ← → machine · A auto ×10 · T turbo · click SPIN / BET / AUTO on the deck |
+| Roulette (`roulette3d.js`) | Wooden bowl with ball track and diamonds, rotor with 37 pockets and chrome frets, turret. The ball circles, drops, bounces over the frets and lands in the winning pocket. Chips stack on the printed layout, a dolly marks the number, a board shows the last numbers. Chrono is the croupier. | Space spin / rebet · ↑↓ chip · R B O V L H outside bets · Z X C dozens · digits + Enter straight-up · ⌫ undo · Del clear · click the layout |
+| Blackjack (`blackjack3d.js`) | You sit facing Chrono. Cards come out of the shoe onto the felt (era deck faces), chips sit in your betting circle, wins are paid from the rack. | Space deal · ↑↓ bet · H hit · S stand · D double · P split |
+| Poker (`games/holdem.js`, from PR 3) | Texas Hold'em against Grandma Rosa, Lucky Lou and Ace Nakamura, with tells; Chrono deals. | F fold · C check/call · R raise · Enter confirm · Space next hand |
+
+Everything is code-drawn (no new asset files). The 2D panels in `games/` stay as the fallback
+when WebGL is not available. Leaving a table mid-round refunds that round's open stake.
+
 ## Results
 Every finished round calls `onCasinoResult` exactly once with the **net** result:
 `net > 0 → { won: true, reward: net, bet }`, `net < 0 → { won: false, reward: 0, bet: loss }`,
