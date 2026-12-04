@@ -507,14 +507,14 @@ function galleryStyle(era) {
       plaque: PARCHMENT, carpet: '#1b2c55', nosing: gold(),
     };
     case 3: return {
-      // dark, dusty archive of the near future (see era3.js)
-      kind: 'archive', future: true, fog: [0x070a0a, 6, 34], bg: 0x030505, light: 0xbfe8dc, hemi: 0.3,
-      floor: pbr('concrete', { rx: 4, ry: 7.5, color: tint('#3a403d', 0.92), roughness: 0.85 }),
-      walls: pbr('concrete', { rx: 5, ry: 2, color: tint('#3c4441', 0.9) }),
-      ceil: new THREE.MeshStandardMaterial({ color: 0x101312, roughness: 0.95 }),
-      stone: new THREE.MeshStandardMaterial({ color: 0x23282a, metalness: 0.7, roughness: 0.55 }),
-      trim: glow(t.accent), low: glow(t.accent), lowH: 0.06, nosing: glow(t.accent), exitDoor: 'archive',
-      plaque: { bg: '#0d1211', fg: '#d8e6e0', accent: t.accent, year: '#4fe0a8', sub: '#7f9a92' },
+      // the near-future labs: deep slate walls, polished dark floor, mint light (see era3.js)
+      kind: 'labs', future: true, fog: [0x0b1214, 14, 60], bg: 0x05090a, light: 0xeafff8, hemi: 0.7,
+      floor: pbr('terrazzo', { rx: 4, ry: 7.5, color: tint('#3a4a48', 0.85), roughness: 0.22, metalness: 0.1 }),
+      walls: pbr('plaster', { rx: 5, ry: 2, color: tint('#22303a', 0.92) }),
+      ceil: new THREE.MeshStandardMaterial({ color: 0x0f1517, roughness: 0.8 }),
+      stone: new THREE.MeshStandardMaterial({ color: 0xe9eeec, metalness: 0.1, roughness: 0.3 }),
+      trim: glow(t.accent), low: glow(t.accent), lowH: 0.06, nosing: glow(t.accent),
+      plaque: { bg: '#0d1514', fg: '#e6f1ee', accent: t.accent, year: '#4fe0a8', sub: '#9db3ad' },
     };
     default: return {
       kind: 'station', future: true, fog: [0x0c0818, 12, 50], bg: 0x05030c, light: 0xe6d8ff,
@@ -584,10 +584,10 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style, doors) {
+function buildGalleryShell(group, colliders, era, style, doors, cam) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
-  if (style.kind === 'archive') return buildEra3Wing(group, colliders, { GZ, style, steps, doors });
+  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
     ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04 }
@@ -680,7 +680,7 @@ async function galleryModel() {
   return m ? m.clone(true) : null;
 }
 
-async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly } = {}) {
+async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
@@ -692,7 +692,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    layout = buildGalleryShell(group, colliders, era, style, doors) || null;
+    layout = buildGalleryShell(group, colliders, era, style, doors, cam) || null;
   }
   galleryGround = layout?.ground || null;
 
@@ -722,7 +722,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
       collide(colliders, pos.x + side * 0.3, pos.z, 1.0, 1.3);
     } else collide(colliders, pos.x, pos.z, 0.65);
     if (!slots) {
-      const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' || style.kind === 'archive' });
+      const tex = posterTexture(shown, { accent: swapped ? '#00ffcc' : t.accent, scenario: !era.verified, dark: style.kind === 'station' || style.kind === 'labs' });
       const e = easel(tex);
       const ep = slot?.easel || { x: -pos.x * 1.05, z: pos.z, rotY: pos.x < 0 ? -Math.PI / 2 : Math.PI / 2 };
       e.position.set(ep.x, 0, ep.z); e.rotation.y = ep.rotY;
@@ -747,7 +747,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
   const back = sign([['← THE ROTUNDA', 34, '#e0a458']], 2.4, 0.7, { bg: '#1c1712' });
   back.position.set(0, DAIS + 3.55, GZ + 14.7); back.rotation.y = Math.PI; back.userData.interact = backInteract;
   group.add(back); interactables.push(back);
-  const { group: dg, door } = doubleDoor(2.4, 3.05, { interact: backInteract, theme: style.exitDoor || DOOR_THEMES[era.index - 1] || 'classic' });
+  const { group: dg, door } = doubleDoor(2.4, 3.05, { interact: backInteract, theme: DOOR_THEMES[era.index - 1] || 'classic' });
   dg.position.set(0, DAIS, GZ + 14.6); dg.rotation.y = Math.PI; group.add(dg);
   doors.add(door, dg, { allow: true });
   const surface = portalSurface(2.4, 3.05, 0xffd890);
@@ -791,6 +791,7 @@ export function createMuseum(scene) {
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
   let galleryEra = null, galleryAnomalyId = null, prepping = null;
+  const galleryDoors = [];
   let currentEra = null, inGallery = false, firstHub = true;
   let walking = false, walkedOut = false, pendingLook = null, cooldown = 0;
   const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
@@ -870,9 +871,11 @@ export function createMuseum(scene) {
   async function buildGalleryFor(eraId, anomaly) {
     if (gallery) { scene.remove(gallery); disposeTree(gallery); }
     if (galleryDoor) doors.remove(galleryDoor);
+    for (const d of galleryDoors.splice(0)) doors.remove(d); // doors and sensors the last wing registered
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
+    const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
     guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);
