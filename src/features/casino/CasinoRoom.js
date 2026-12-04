@@ -1,0 +1,710 @@
+// The 3D casino room (Three.js). Everything is built from primitives and canvas
+// textures, so there are no model files to license or load. Person 2 can later swap
+// any station for a GLB by replacing its group (see addStation()).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { loadModel } from '../../world/assetLoader.js';
+
+// Optional real 3D models, loaded with the shared assetLoader from public/assets/models/.
+// Drop a .glb with one of these names there and it replaces the code-drawn object
+// (scaled to the same footprint). Missing files are skipped, so the room always works.
+export const MODEL_FILES = {
+  'casino_slot_machine.glb': 'each of the 3 slot cabinets',
+  'casino_roulette_table.glb': 'the roulette table',
+  'casino_blackjack_table.glb': 'the blackjack table',
+  'casino_poker_table.glb': 'the poker table',
+};
+import { getEra } from './eras.js';
+import { THEMES } from './games/slotMath.js';
+import { WHEEL_ORDER, colorOf } from './games/rouletteMath.js';
+
+const ROOM = { w: 22, d: 16, h: 6 };
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function floorTexture(era) {
+  const { floorA, floorB, floorPattern, neon } = era.room;
+  const t = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = floorA; c.fillRect(0, 0, w, h);
+    c.strokeStyle = floorB; c.fillStyle = floorB;
+    if (floorPattern === 'carpet') {
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        c.save(); c.translate(x * 64 + 32, y * 64 + 32); c.rotate(Math.PI / 4);
+        c.fillRect(-14, -14, 28, 28); c.restore();
+        c.beginPath(); c.arc(x * 64, y * 64, 6, 0, 7); c.fillStyle = '#d4a640'; c.fill(); c.fillStyle = floorB;
+      }
+    } else if (floorPattern === 'grid') {
+      c.strokeStyle = neon; c.globalAlpha = 0.5; c.lineWidth = 2;
+      for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i * 64, 0); c.lineTo(i * 64, h); c.moveTo(0, i * 64); c.lineTo(w, i * 64); c.stroke(); }
+    } else if (floorPattern === 'hex') {
+      c.strokeStyle = neon; c.globalAlpha = 0.35; c.lineWidth = 1.5;
+      const r = 32, hh = Math.sqrt(3) * r;
+      for (let y = -1; y < 7; y++) for (let x = -1; x < 7; x++) {
+        const cx = x * r * 1.5 + 16, cy = y * hh + (x % 2 ? hh / 2 : 0);
+        c.beginPath();
+        for (let k = 0; k < 6; k++) c.lineTo(cx + r * Math.cos((k * Math.PI) / 3), cy + r * Math.sin((k * Math.PI) / 3));
+        c.closePath(); c.stroke();
+      }
+    } else {
+      // organic: soft cells
+      for (let i = 0; i < 70; i++) {
+        const x = Math.random() * w, y = Math.random() * h, r = 10 + Math.random() * 40;
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, i % 3 ? 'rgba(157,255,106,.25)' : 'rgba(176,108,255,.25)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+      }
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 4);
+  return t;
+}
+
+function labelSprite(text, color = '#fff', scale = 1) {
+  const tex = canvasTex(512, 128, (c, w, h) => {
+    c.font = 'bold 64px system-ui, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = color; c.shadowBlur = 24;
+    c.fillStyle = color; c.fillText(text, w / 2, h / 2);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(3 * scale, 0.75 * scale, 1);
+  return s;
+}
+
+export class CasinoRoom {
+  constructor(container, { onSelect, onHover } = {}) {
+    this.container = container;
+    this.onSelect = onSelect || (() => {});
+    this.onHover = onHover || (() => {});
+    this.clock = new THREE.Clock();
+    this.pickables = [];
+    this.animated = [];
+    this.coins = [];
+    this.eraObjects = [];
+    this.disposed = false;
+
+    const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(w, h);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.domElement.className = 'casino-canvas';
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 100);
+    this.camera.position.set(0, 9, 18);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(0, 1.2, -1);
+    this.controls.enableDamping = true;
+    this.controls.minDistance = 4;
+    this.controls.maxDistance = 14;
+    this.controls.maxPolarAngle = Math.PI * 0.47;
+    this.controls.minPolarAngle = Math.PI * 0.18;
+    this.controls.enablePan = false;
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.5, 0.82);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
+    this.buildRoom();
+    this.buildStations();
+    this.loadModels();
+    this.bindEvents();
+    this.intro = { t: 0, from: this.camera.position.clone(), to: new THREE.Vector3(0, 5.2, 11) };
+    this.loop = this.loop.bind(this);
+    this.renderer.setAnimationLoop(this.loop);
+  }
+
+  // ---------- building ----------
+  buildRoom() {
+    const { w, d, h } = ROOM;
+    this.mats = {
+      floor: new THREE.MeshStandardMaterial({ roughness: 0.85 }),
+      wall: new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.BackSide }),
+      trim: new THREE.MeshStandardMaterial({ emissiveIntensity: 1.4, roughness: 0.3, metalness: 0.6 }),
+      felt: new THREE.MeshStandardMaterial({ roughness: 1 }),
+      wood: new THREE.MeshStandardMaterial({ color: 0x3a2314, roughness: 0.6, metalness: 0.1 }),
+      cabinet: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.15, metalness: 1 }),
+    };
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.floor);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.mats.wall);
+    shell.position.y = h / 2 - 0.001;
+    this.scene.add(shell);
+
+    // glowing trim lines along the walls
+    const trimGeo = new THREE.BoxGeometry(w, 0.06, 0.06);
+    const trimGeoSide = new THREE.BoxGeometry(0.06, 0.06, d);
+    for (const y of [0.9, h - 0.3]) {
+      const a = new THREE.Mesh(trimGeo, this.mats.trim); a.position.set(0, y, -d / 2 + 0.05);
+      const b = new THREE.Mesh(trimGeoSide, this.mats.trim); b.position.set(-w / 2 + 0.05, y, 0);
+      const c = new THREE.Mesh(trimGeoSide, this.mats.trim); c.position.set(w / 2 - 0.05, y, 0);
+      this.scene.add(a, b, c);
+    }
+
+    this.ambient = new THREE.HemisphereLight(0xffffff, 0x222222, 0.5);
+    this.scene.add(this.ambient);
+    this.keyLight = new THREE.SpotLight(0xffffff, 60, 30, Math.PI / 4, 0.5, 1.2);
+    this.keyLight.position.set(0, h - 0.2, 4);
+    this.keyLight.target.position.set(0, 0, -2);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.scene.add(this.keyLight, this.keyLight.target);
+    this.stationLights = [];
+
+    // big sign on the back wall
+    this.sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.6), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
+    this.sign.position.set(0, h - 1.3, -d / 2 + 0.06);
+    this.scene.add(this.sign);
+  }
+
+  addStation(id, group, { label, color, opts, position }) {
+    group.position.copy(position);
+    group.userData = { station: id, opts };
+    group.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.userData.stationRoot = group;
+        this.pickables.push(o);
+      }
+    });
+    const lbl = labelSprite(label, color, 0.9);
+    lbl.position.set(0, id === 'poker' ? 2.2 : 3.1, 0);
+    group.userData.labelY = lbl.position.y;
+    group.add(lbl);
+    group.userData.label = lbl;
+    const light = new THREE.PointLight(0xffffff, 8, 6, 1.5);
+    light.position.set(0, 3.2, 0.6);
+    group.add(light);
+    this.stationLights.push(light);
+    this.scene.add(group);
+    return group;
+  }
+
+  slotCabinet(theme) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, 1), this.mats.cabinet);
+    body.position.y = 0.95;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.05), this.mats.cabinet);
+    top.position.y = 2.2;
+    const screenTex = canvasTex(256, 256, () => {});
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+    screen.position.set(0, 1.35, 0.51);
+    const topper = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.45), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    topper.position.set(0, 2.2, 0.53);
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.4), this.mats.chrome);
+    ledge.position.set(0, 0.75, 0.6);
+    const lever = new THREE.Group();
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7), this.mats.chrome);
+    arm.position.y = 0.35;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0x550011 }));
+    knob.position.y = 0.72;
+    lever.add(arm, knob);
+    lever.position.set(0.72, 1.2, 0.1);
+    g.add(body, top, screen, topper, ledge, lever);
+    g.userData.theme = theme;
+    g.userData.screen = screen;
+    g.userData.topper = topper;
+    g.userData.lever = lever;
+    return g;
+  }
+
+  paintSlotScreens() {
+    const era = this.era;
+    for (const cab of this.cabinets) {
+      const t = THEMES[cab.userData.theme];
+      const glyphs = t.symbols.filter((s) => !s.letter).map((s) => s.glyph);
+      const tex = canvasTex(256, 256, (c, w, h) => {
+        c.fillStyle = '#05050a'; c.fillRect(0, 0, w, h);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) {
+          c.fillStyle = era.ui['--c-panel-2'].startsWith('rgba') ? '#123' : era.ui['--c-panel-2'];
+          c.fillRect(12 + r * 80, 12 + k * 80, 72, 72);
+          c.font = '48px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+          c.fillText(glyphs[(r * 3 + k) % glyphs.length], 48 + r * 80, 50 + k * 80);
+        }
+      });
+      cab.userData.screen.material.map?.dispose();
+      cab.userData.screen.material.map = tex;
+      cab.userData.screen.material.needsUpdate = true;
+      const top = canvasTex(512, 180, (c, w, h) => {
+        const g = c.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, era.ui['--c-accent']); g.addColorStop(1, era.ui['--c-accent-2']);
+        c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#000'; c.font = 'bold 54px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(t.name.toUpperCase(), w / 2, h / 2, w - 30);
+      });
+      cab.userData.topper.material.map?.dispose();
+      cab.userData.topper.material.map = top;
+      cab.userData.topper.material.needsUpdate = true;
+    }
+  }
+
+  rouletteTable() {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 2.2), this.mats.wood);
+    base.position.y = 0.42;
+    const felt = new THREE.Mesh(new THREE.BoxGeometry(4, 0.04, 2), this.mats.felt);
+    felt.position.y = 0.87;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.85, 0.22, 48), this.mats.wood);
+    bowl.position.set(-1.25, 0.98, 0);
+    const wheelTex = canvasTex(512, 512, (c, w) => {
+      const R = w / 2, n = WHEEL_ORDER.length, seg = (Math.PI * 2) / n;
+      c.translate(R, R);
+      WHEEL_ORDER.forEach((num, i) => {
+        c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, i * seg, (i + 1) * seg); c.closePath();
+        const col = colorOf(num);
+        c.fillStyle = col === 'red' ? '#c1121f' : col === 'black' ? '#111' : '#0a8a3a';
+        c.fill();
+      });
+      c.beginPath(); c.arc(0, 0, R * 0.55, 0, 7); c.fillStyle = '#b8862b'; c.fill();
+    });
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.06, 48), [
+      this.mats.chrome, new THREE.MeshStandardMaterial({ map: wheelTex, roughness: 0.4 }), this.mats.chrome,
+    ]);
+    wheel.position.set(-1.25, 1.1, 0);
+    const spindle = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 16), this.mats.chrome);
+    spindle.position.set(-1.25, 1.25, 0);
+    // betting layout as a texture
+    const layout = canvasTex(512, 256, (c, w, h) => {
+      c.fillStyle = '#0000'; c.clearRect(0, 0, w, h);
+      c.strokeStyle = '#fff'; c.lineWidth = 2;
+      for (let col = 0; col < 12; col++) for (let row = 0; row < 3; row++) {
+        const n = col * 3 + (3 - row);
+        c.fillStyle = colorOf(n) === 'red' ? '#c1121f' : '#111';
+        c.fillRect(40 + col * 38, 20 + row * 60, 36, 58);
+        c.fillStyle = '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
+        c.fillText(String(n), 58 + col * 38, 56 + row * 60);
+      }
+      c.fillStyle = '#0a8a3a'; c.fillRect(4, 20, 34, 178);
+    });
+    const lay = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshStandardMaterial({ map: layout, transparent: true }));
+    lay.rotation.x = -Math.PI / 2;
+    lay.position.set(0.75, 0.9, 0);
+    g.add(base, felt, bowl, wheel, spindle, lay);
+    this.animated.push((dt) => (wheel.rotation.y += dt * 0.8));
+    return g;
+  }
+
+  cardTable(kind) {
+    const g = new THREE.Group();
+    const r = 1.6;
+    const shape = kind === 'blackjack'
+      ? new THREE.CylinderGeometry(r, r, 0.12, 48, 1, false, 0, Math.PI)
+      : new THREE.CapsuleGeometry(0.9, 1.6, 8, 24);
+    const top = new THREE.Mesh(shape, this.mats.felt);
+    if (kind === 'blackjack') { top.position.y = 0.9; top.rotation.y = Math.PI / 2; }
+    else { top.rotation.z = Math.PI / 2; top.scale.set(0.08, 1, 1); top.position.y = 0.9; }
+    const rimGeo = kind === 'blackjack'
+      ? new THREE.TorusGeometry(r, 0.08, 12, 48, Math.PI)
+      : new THREE.TorusGeometry(1.25, 0.08, 12, 64);
+    const rim = new THREE.Mesh(rimGeo, this.mats.wood);
+    rim.rotation.x = Math.PI / 2;
+    if (kind === 'blackjack') rim.rotation.z = -Math.PI / 2;
+    else rim.scale.set(1.35, 0.75, 1);
+    rim.position.y = 0.95;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 0.85, 16), this.mats.wood);
+    leg.position.y = 0.42;
+    g.add(top, rim, leg);
+    // a few cards & chips
+    this.tableCards = this.tableCards || [];
+    for (let i = 0; i < (kind === 'blackjack' ? 4 : 5); i++) {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.32), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: THREE.DoubleSide }));
+      card.rotation.x = -Math.PI / 2;
+      card.rotation.z = (Math.random() - 0.5) * 0.3;
+      card.position.set(-0.5 + i * 0.26, 0.975, kind === 'blackjack' ? 0.5 : 0);
+      // which card it shows: [column 0..12 (2..A), row 0..3 (suit)], or the back for the last blackjack card
+      card.userData.cell = kind === 'blackjack' && i === 3 ? [0, 4] : [Math.floor(Math.random() * 13), Math.floor(Math.random() * 4)];
+      g.add(card);
+      this.tableCards.push(card);
+    }
+    const chipCols = [0xc1121f, 0x1d4ed8, 0x15803d, 0x111111, 0xf59e0b];
+    for (let s = 0; s < 4; s++) {
+      const n = 3 + Math.floor(Math.random() * 6);
+      for (let k = 0; k < n; k++) {
+        const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), new THREE.MeshStandardMaterial({ color: chipCols[(s + k) % 5] }));
+        chip.position.set(-0.6 + s * 0.4, 0.98 + k * 0.032, kind === 'blackjack' ? -0.3 : 0.45);
+        g.add(chip);
+      }
+    }
+    return g;
+  }
+
+  buildStations() {
+    const { d } = ROOM;
+    this.cabinets = [];
+    const themes = Object.keys(THEMES);
+    const slotsGroup = new THREE.Group();
+    themes.forEach((t, i) => {
+      const cab = this.slotCabinet(t);
+      cab.position.set((i - 1) * 1.7, 0, 0);
+      cab.userData.subTheme = t;
+      slotsGroup.add(cab);
+      this.cabinets.push(cab);
+    });
+    this.stations = {
+      slots: this.addStation('slots', slotsGroup, { label: 'SLOTS', color: '#ffd166', position: new THREE.Vector3(0, 0, -d / 2 + 1.4) }),
+      roulette: this.addStation('roulette', this.rouletteTable(), { label: 'ROULETTE', color: '#ff5c7a', position: new THREE.Vector3(-6.2, 0, -1.5) }),
+      blackjack: this.addStation('blackjack', this.cardTable('blackjack'), { label: 'BLACKJACK', color: '#7dffb2', position: new THREE.Vector3(6.2, 0, -1.5) }),
+      poker: this.addStation('poker', this.cardTable('poker'), { label: 'POKER', color: '#8fe9ff', position: new THREE.Vector3(0, 0, 2.6) }),
+    };
+    this.stations.roulette.rotation.y = 0.5;
+    this.stations.blackjack.rotation.y = -0.5;
+  }
+
+  // ---------- optional GLB models ----------
+  async loadModels() {
+    const tryLoad = (name) => loadModel(`casino_${name}.glb`);
+    const swap = (target, model) => {
+      // fit the model to the footprint of the code-drawn object it replaces.
+      // Measure in the target's local space by briefly resetting its transform.
+      const procedural = target.children.filter((c) => !c.isSprite && !c.isLight);
+      const saved = { p: target.position.clone(), r: target.rotation.clone(), parent: target.parent };
+      const parentMatrix = target.parent?.matrixWorld.clone();
+      target.position.set(0, 0, 0); target.rotation.set(0, 0, 0);
+      if (target.parent) target.parent.matrixWorld.identity();
+      target.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      procedural.forEach((c) => box.expandByObject(c));
+      target.position.copy(saved.p); target.rotation.copy(saved.r);
+      if (target.parent) target.parent.matrixWorld.copy(parentMatrix);
+      target.updateMatrixWorld(true);
+      const size = box.getSize(new THREE.Vector3());
+      const mSize = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+      const k = Math.min(size.x / (mSize.x || 1), size.z / (mSize.z || 1), (size.y * 1.4) / (mSize.y || 1));
+      model.scale.multiplyScalar(k);
+      model.updateMatrixWorld(true);
+      const mb = new THREE.Box3().setFromObject(model);
+      const mc = mb.getCenter(new THREE.Vector3());
+      const bc = box.getCenter(new THREE.Vector3());
+      model.position.x += bc.x - mc.x;
+      model.position.z += bc.z - mc.z;
+      model.position.y += box.min.y - mb.min.y;
+      const keep = new Set([target.userData.screen, target.userData.topper]);
+      procedural.forEach((c) => { if (!keep.has(c)) c.visible = false; });
+      if (target.userData.topper) target.userData.topper.position.y = (mb.max.y - mb.min.y) + 0.35;
+      if (target.userData.screen) target.userData.screen.visible = false;
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = o.receiveShadow = true;
+          o.userData.stationRoot = this.stations[target.userData.station || 'slots'] || target;
+          this.pickables.push(o);
+        }
+      });
+      target.add(model);
+    };
+    const jobs = [
+      ['roulette_table', [this.stations.roulette]],
+      ['blackjack_table', [this.stations.blackjack]],
+      ['poker_table', [this.stations.poker]],
+      ['slot_machine', this.cabinets],
+    ];
+    for (const [name, targets] of jobs) {
+      const scene = await tryLoad(name);
+      if (!scene || this.disposed) continue;
+      targets.forEach((t, i) => swap(t, i === 0 ? scene : scene.clone(true)));
+      console.info(`[casino] loaded assets/models/casino_${name}.glb`);
+    }
+  }
+
+  // ---------- era skins ----------
+  /** Show the era's image deck on the cards lying on the tables. */
+  applyDeck(url) {
+    if (!url || !this.tableCards?.length) return;
+    this._deckTex = this._deckTex || {};
+    const apply = (base) => {
+      if (this.disposed || this._deckUrl !== url) return;
+      for (const card of this.tableCards) {
+        const [col, row] = card.userData.cell;
+        const t = base.clone();
+        t.repeat.set(1 / 13, 1 / 5);
+        t.offset.set(col / 13, 1 - (row + 1) / 5);
+        t.needsUpdate = true;
+        card.material.map?.dispose();
+        card.material.map = t;
+        card.material.needsUpdate = true;
+      }
+    };
+    this._deckUrl = url;
+    if (this._deckTex[url]) return apply(this._deckTex[url]);
+    new THREE.TextureLoader().load(url, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      this._deckTex[url] = tex;
+      apply(tex);
+    }, undefined, () => {});
+  }
+
+  setEra(eraId, deckUrl) {
+    const era = getEra(eraId);
+    this.applyDeck(deckUrl);
+    this.era = era;
+    const r = era.room;
+    this.scene.background = new THREE.Color(r.background);
+    this.scene.fog = new THREE.Fog(r.fog, 14, 34);
+    this.mats.floor.map?.dispose();
+    this.mats.floor.map = floorTexture(era);
+    this.mats.floor.needsUpdate = true;
+    this.mats.wall.color.set(r.wall);
+    this.mats.trim.color.set(r.trim);
+    this.mats.trim.emissive.set(r.trim);
+    this.mats.felt.color.set(r.felt);
+    this.mats.cabinet.color.set(r.cabinet);
+    this.mats.wood.color.set(eraId >= 3 ? 0x1b2a33 : 0x3a2314);
+    this.mats.wood.metalness = eraId >= 3 ? 0.7 : 0.1;
+    this.ambient.color.set(r.ambient);
+    this.ambient.intensity = r.ambientIntensity;
+    this.keyLight.color.set(r.key);
+    this.keyLight.intensity = r.keyIntensity;
+    this.stationLights.forEach((l, i) => l.color.set(i % 2 ? r.accent : r.key));
+    this.bloom.strength = eraId === 1 ? 0.45 : 0.75;
+
+    const signTex = canvasTex(1024, 200, (c, w, h) => {
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.shadowColor = r.neon; c.shadowBlur = 30;
+      c.fillStyle = r.neon;
+      c.font = `bold 96px ${era.ui['--font-display']}`;
+      c.fillText(`CASINO ${era.years}`, w / 2, h * 0.42);
+      c.font = `40px ${era.ui['--font-body']}`;
+      c.fillText(era.name.toUpperCase(), w / 2, h * 0.84);
+    });
+    this.sign.material.map?.dispose();
+    this.sign.material.map = signTex;
+    this.sign.material.needsUpdate = true;
+
+    this.paintSlotScreens();
+    this.buildEraProps(r.props);
+  }
+
+  buildEraProps(kind) {
+    for (const o of this.eraObjects) { this.scene.remove(o); o.traverse?.((m) => { m.geometry?.dispose(); }); }
+    this.eraObjects = [];
+    this.eraAnim = null;
+    const add = (o) => { this.scene.add(o); this.eraObjects.push(o); return o; };
+    const { w, d, h } = ROOM;
+    if (kind === 'chandeliers') {
+      for (const x of [-6.5, 6.5]) {
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 8, 32), this.mats.chrome);
+        ring.rotation.x = Math.PI / 2;
+        g.add(ring);
+        for (let k = 0; k < 10; k++) {
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe2a0, toneMapped: false }));
+          bulb.position.set(Math.cos((k / 10) * Math.PI * 2) * 0.7, -0.05, Math.sin((k / 10) * Math.PI * 2) * 0.7);
+          g.add(bulb);
+          const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0 }));
+          drop.position.set(bulb.position.x * 0.8, -0.35, bulb.position.z * 0.8);
+          g.add(drop);
+        }
+        g.position.set(x, h - 0.7, 1);
+        add(g);
+      }
+    } else if (kind === 'neonTubes') {
+      const cols = [0xff4fc3, 0x37e2ff, 0x7b5cff];
+      for (let i = 0; i < 9; i++) {
+        const tube = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 1.6, 4, 8), new THREE.MeshBasicMaterial({ color: cols[i % 3], toneMapped: false }));
+        tube.rotation.z = Math.PI / 2 + (i % 2 ? 0.5 : -0.5);
+        tube.position.set(-w / 2 + 0.1, 2 + (i % 3) * 0.9, -d / 2 + 2 + i * 1.4);
+        tube.rotation.y = Math.PI / 2;
+        add(tube);
+        const t2 = tube.clone();
+        t2.position.x = w / 2 - 0.1;
+        add(t2);
+      }
+      this.eraAnim = (t) => this.eraObjects.forEach((o, i) => (o.material.color.setHSL(((t * 0.05 + i * 0.07) % 1), 1, 0.6)));
+    } else if (kind === 'holoRings') {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x3df5ff, wireframe: true, transparent: true, opacity: 0.55, toneMapped: false });
+      const rings = Object.values(this.stations).map((s) => {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.02, 6, 48), mat);
+        ring.position.copy(s.position).add(new THREE.Vector3(0, 3.8, 0));
+        ring.rotation.x = Math.PI / 2;
+        return add(ring);
+      });
+
+      this.eraAnim = (t) => {
+        rings.forEach((r, i) => { r.rotation.z = t * (0.4 + i * 0.1); r.position.y = 3.8 + Math.sin(t * 1.5 + i) * 0.12; });
+      };
+    } else if (kind === 'spores') {
+      const n = 500;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * w; pos[i * 3 + 1] = Math.random() * h; pos[i * 3 + 2] = (Math.random() - 0.5) * d; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x9dff6a, size: 0.06, transparent: true, opacity: 0.9, toneMapped: false })));
+      const vines = [];
+      for (let i = 0; i < 6; i++) {
+        const curve = new THREE.CatmullRomCurve3(Array.from({ length: 6 }, (_, k) => new THREE.Vector3((i < 3 ? -1 : 1) * (5.5 + (i % 3) * 1.8) + Math.sin(k) * 0.6, h - k * 0.5, -d / 2 + 0.3 + Math.cos(k) * 0.2)));
+        vines.push(add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.04, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xb06cff : 0x9dff6a, toneMapped: false }))));
+      }
+      this.eraAnim = (t, dt) => {
+        const a = geo.attributes.position;
+        for (let i = 0; i < n; i++) { let y = a.getY(i) + dt * 0.15; if (y > h) y = 0; a.setY(i, y); a.setX(i, a.getX(i) + Math.sin(t + i) * dt * 0.05); }
+        a.needsUpdate = true;
+        pts.material.opacity = 0.6 + Math.sin(t * 2) * 0.3;
+        vines.forEach((v, i) => v.material.color.setHSL(i % 2 ? 0.75 : 0.28, 1, 0.45 + Math.sin(t * 1.5 + i) * 0.15));
+      };
+    }
+  }
+
+  // ---------- interaction ----------
+  bindEvents() {
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    const el = this.renderer.domElement;
+    this._down = null;
+    this._onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.updateHover();
+    };
+    this._onDown = (e) => (this._down = { x: e.clientX, y: e.clientY });
+    this._onUp = (e) => {
+      if (!this._down || Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) > 6) return;
+      this._onMove(e);
+      if (this.hovered) {
+        const { station, opts } = this.hovered.root.userData;
+        const theme = this.hovered.cabinet?.userData.subTheme;
+        if (this.hovered.cabinet) this.pullLever(this.hovered.cabinet);
+        this.onSelect(station, { ...opts, ...(theme ? { theme } : {}) });
+      }
+    };
+    this._onResize = () => this.resize();
+    el.addEventListener('pointermove', this._onMove);
+    el.addEventListener('pointerdown', this._onDown);
+    el.addEventListener('pointerup', this._onUp);
+    window.addEventListener('resize', this._onResize);
+  }
+
+  updateHover() {
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
+    const root = hit?.object.userData.stationRoot || null;
+    let cabinet = null;
+    if (root?.userData.station === 'slots') { let o = hit.object; while (o && !o.userData.subTheme) o = o.parent; cabinet = o; }
+    const key = root ? root.userData.station + (cabinet ? cabinet.userData.subTheme : '') : null;
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    this.hovered = root ? { root, cabinet } : null;
+    this.renderer.domElement.style.cursor = root ? 'pointer' : 'grab';
+    Object.values(this.stations).forEach((s) => (s.userData.label.material.opacity = s === root ? 1 : 0.75));
+    this.onHover(root ? root.userData.station : null, cabinet ? cabinet.userData.subTheme : null);
+  }
+
+  pullLever(cab) {
+    const lever = cab.userData.lever;
+    let t = 0;
+    const anim = (dt) => {
+      t += dt;
+      lever.rotation.x = Math.sin(Math.min(1, t / 0.5) * Math.PI) * 0.9;
+      return t < 0.5;
+    };
+    this.oneShots = this.oneShots || [];
+    this.oneShots.push(anim);
+  }
+
+  /** Rain 3D coins from the ceiling (big wins). */
+  celebrate(amount = 100) {
+    const n = Math.min(120, 20 + Math.floor(amount / 10));
+    const geo = this._coinGeo || (this._coinGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.025, 20));
+    const mat = this._coinMat || (this._coinMat = new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 1, roughness: 0.25, emissive: 0x332200 }));
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set((Math.random() - 0.5) * 10, ROOM.h + Math.random() * 3, (Math.random() - 0.5) * 8);
+      m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 1, -Math.random() * 2, (Math.random() - 0.5) * 1);
+      m.userData.spin = new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0);
+      m.userData.life = 4 + Math.random();
+      this.scene.add(m);
+      this.coins.push(m);
+    }
+  }
+
+  focus(station) {
+    const s = this.stations[station];
+    if (!s) return;
+    const target = s.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.flyTo = { t: 0, fromT: this.controls.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: target.clone().add(dir.multiplyScalar(6)).setY(4.2) };
+  }
+
+  resize() {
+    const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+  }
+
+  loop() {
+    if (this.disposed) return;
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const t = this.clock.elapsedTime;
+    if (this.intro && this.intro.t < 1) {
+      this.intro.t = Math.min(1, this.intro.t + dt / 2.2);
+      const e = 1 - Math.pow(1 - this.intro.t, 3);
+      this.camera.position.lerpVectors(this.intro.from, this.intro.to, e);
+    }
+    if (this.flyTo && this.flyTo.t < 1) {
+      this.flyTo.t = Math.min(1, this.flyTo.t + dt / 0.9);
+      const e = 1 - Math.pow(1 - this.flyTo.t, 3);
+      this.controls.target.lerpVectors(this.flyTo.fromT, this.flyTo.toT, e);
+      this.camera.position.lerpVectors(this.flyTo.fromP, this.flyTo.toP, e);
+    }
+    this.animated.forEach((f) => f(dt, t));
+    this.eraAnim?.(t, dt);
+    if (this.oneShots) this.oneShots = this.oneShots.filter((f) => f(dt));
+    Object.values(this.stations).forEach((s, i) => (s.userData.label.position.y = s.userData.labelY + Math.sin(t * 2 + i) * 0.06));
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      c.userData.v.y -= 9.8 * dt;
+      c.position.addScaledVector(c.userData.v, dt);
+      c.rotation.x += c.userData.spin.x * dt;
+      c.rotation.y += c.userData.spin.y * dt;
+      if (c.position.y < 0.02) { c.position.y = 0.02; c.userData.v.y *= -0.35; c.userData.v.x *= 0.7; c.userData.v.z *= 0.7; c.userData.spin.multiplyScalar(0.6); }
+      c.userData.life -= dt;
+      if (c.userData.life <= 0) { this.scene.remove(c); this.coins.splice(i, 1); }
+    }
+    this.controls.update();
+    this.composer.render();
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    const el = this.renderer.domElement;
+    el.removeEventListener('pointermove', this._onMove);
+    el.removeEventListener('pointerdown', this._onDown);
+    el.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('resize', this._onResize);
+    this.controls.dispose();
+    this.scene.traverse((o) => {
+      o.geometry?.dispose();
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      ms.forEach((m) => { m.map?.dispose(); m.dispose(); });
+    });
+    this.composer.dispose?.();
+    this.renderer.dispose();
+    el.remove();
+  }
+}
