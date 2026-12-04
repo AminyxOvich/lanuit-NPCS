@@ -8,6 +8,7 @@ import {
   BETS, CARD, P, createTweens, createCardFactory, chipStack, arcTo, disposeTree, textSprite,
   canvasTex, makeFrame, surfaceY, ease,
 } from './kit.js';
+import { createBankroll } from './bankroll.js';
 
 function feltPrint() {
   // printed felt: betting circle, insurance arc and rules line
@@ -458,6 +459,14 @@ export function createBlackjack3D(ctx) {
   room.lookFrom?.(frame.localToWorld(P(0, -0.12, 2.1 - topY)), frame.localToWorld(P(0, 1.16, 0)), { onTable: true });
 
   const idle = () => phase === 'bet' || phase === 'done';
+  // your tokens as chip stacks beside you: click one to bet that much
+  const bank = createBankroll(room, {
+    values: BETS, amount: () => economy.coins(),
+    selected: () => (idle() ? BETS[betIdx] : null),
+    canPick: (v) => idle() && economy.canBet(v),
+    onPick: (v) => { betIdx = BETS.indexOf(v); showGhostBet(); },
+  });
+  room.setBankroll?.(bank);
   const h = () => hands[cur];
   const under = (hit, root) => { for (let o = hit?.object; o; o = o.parent) if (o === root) return true; return false; };
   function hoverInfo(ray) {
@@ -496,6 +505,7 @@ export function createBlackjack3D(ctx) {
       tw.finishAll();
       hands.forEach((hh) => hh.ticket?.open && economy.settle(hh.ticket, hh.ticket.bet, { refund: true, label: 'Left the table' }));
       cards.disposeAll();
+      bank.dispose();
       disposeTree(frame);
     },
   };

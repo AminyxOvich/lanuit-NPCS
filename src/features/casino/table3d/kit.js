@@ -224,6 +224,19 @@ export function chipStack(amount) {
   return g;
 }
 
+/** n chips of one value stacked up (your bankroll on the table). */
+export function chipColumn(value, n) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(chipGeo, chipMaterials(value));
+    m.position.set((Math.random() - 0.5) * 0.002, CHIP.t / 2 + i * CHIP.t * 1.02, (Math.random() - 0.5) * 0.002);
+    m.rotation.y = Math.random() * Math.PI;
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
 /** Fly an object from A to B along an arc (positions in the object's parent space). */
 export function arcTo(tw, obj, to, { dur = 0.45, lift = 0.12, spin = 0 } = {}) {
   const from = obj.position.clone();

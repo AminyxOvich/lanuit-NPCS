@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { WHEEL_ORDER, colorOf, betKey, payout } from '../games/rouletteMath.js';
 import { createHologram } from '../../mascot/hologram.js';
 import { BETS, createTweens, chipStack, arcTo, disposeTree, textSprite, canvasTex, ease } from './kit.js';
+import { createBankroll } from './bankroll.js';
 
 const N = WHEEL_ORDER.length;
 const SEG = (Math.PI * 2) / N;
@@ -310,7 +311,7 @@ export function createRoulette3D(ctx) {
   let cine = null;
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
   function cinematic(seconds) {
-    room.flyTo = null;
+    room.flyTo = null; room.seatLook = null; // the camera is ours until the shot ends
     cine = { t: 0, dur: seconds, fromP: room.camera.position.clone(), fromT: room.controls.target.clone() };
     return tw.wait(seconds).then(() => {
       cine = null;
@@ -327,6 +328,7 @@ export function createRoulette3D(ctx) {
     const shot = wc.clone().addScaledVector(dir, 0.72).add(new THREE.Vector3(0, 0.42, 0));
     room.camera.position.lerpVectors(cine.fromP, shot, e);
     room.controls.target.lerpVectors(cine.fromT, bw, e);
+    room.camera.lookAt(room.controls.target);
   }
 
   function pick(raycaster) {
@@ -364,6 +366,15 @@ export function createRoulette3D(ctx) {
   syncUi();
 
   const can = () => phase === 'bet';
+  // your tokens as chip stacks beside the layout: click a stack to pick that chip, then click the layout
+  const bank = createBankroll(room, {
+    values: BETS, amount: () => economy.coins() - (phase === 'bet' ? total() : 0),
+    selected: () => (can() ? BETS[chipIdx] : null),
+    canPick: () => can(),
+    onPick: (v) => { chipIdx = BETS.indexOf(v); syncUi(); },
+    verb: (v) => `pick the ${v} chip, then click the layout`,
+  });
+  room.setBankroll?.(bank, { ndcX: 0.8, ndcY: -0.45 }); // on the felt, below the outside bets, right of the buttons
   return {
     title: 'Roulette',
     hoverInfo,
@@ -413,6 +424,7 @@ export function createRoulette3D(ctx) {
       if (openTicket?.open) economy.settle(openTicket, openTicket.bet, { refund: true, label: 'Left the table' });
       stacks.forEach((st) => disposeTree(st)); stacks.clear();
       dolly && disposeTree(dolly);
+      bank.dispose();
       disposeTree(totalLbl); disposeTree(chronoBubble);
       croupier.dispose?.(); croupier.group.removeFromParent();
     },
