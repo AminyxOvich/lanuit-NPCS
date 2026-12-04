@@ -36,6 +36,12 @@ export function narrationScripts(eras) {
       comet: 'The Comet Room. In 2004 the European Space Agency’s Rosetta began a ten-year journey. On 6 August 2014 it reached comet 67P, and on 12 November its lander, Philae, touched down at Agilkia, bounced, and came to rest at Abydos. Press the red button on the console to watch it happen.',
       particle: `The Particle Room, where we learned to see the smallest. ${describe('higgs')} Press the button on the control desk to collide the beams.`,
       listening: `The Listening Room, where we learned to hear spacetime. ${describe('ligo')} Press the button on the console, and listen.`,
+      // era 4, The Crossing (SCENARIO): one line per story room, then the gates
+      star: 'The Star Room, sir. In December 2022, lasers at the National Ignition Facility got more energy out of a fuel capsule than they put in. Here we imagine that spark grown into a power plant by 2038. Press the console to ignite it.',
+      healing: 'The Healing Room. Medicine made for one person was a hope in the last wing. In this scenario, every new treatment is first tried on a digital twin of your body.',
+      moon: 'Moon and Mars. In April 2026, four astronauts flew around the Moon. This room imagines the base that came after, and a message sent home from Mars.',
+      vault: 'The Memory Vault. Who writes history, sir? Here, people and machines keep it together. Press the console, and the four chapters of our journey will light up.',
+      crossing: 'The Crossing, sir. This is where my own journey began: I was sent back to 2026 through a gate like these. A scenario, of course. Only the quantum states of particles have ever been teleported, never matter. Step into gate A.',
       quantum: 'The Quantum Room. Two particles can share a single state, however far apart they are: measure one, and you know the answer of its twin. In 2022 the Nobel Prize in Physics honoured the experiments with entangled photons that proved it. In 2017 the quantum states of single photons were teleported from the ground to the Micius satellite, up to 1400 kilometres away. Press E on an orb to measure it.',
     },
   };
