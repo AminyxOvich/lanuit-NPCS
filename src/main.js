@@ -69,11 +69,15 @@ interactions.onInteract('portal', ({ eraId, locked }) => {
   enterEra(eraId);
 });
 interactions.onInteract('return', () => goHub());
-// Chrono's hologram on the hub plinth: pressing E makes the guide talk (shown in the mascot bubble).
+// Chrono's hologram (hub plinth, or the guide in a gallery): pressing E makes him talk (shown in the mascot bubble).
+// mood 'force': the player asked, so the line shows even when the mascot's chatter is muted.
 interactions.onInteract('mascot', () => {
   const s = gameStore.getSnapshot();
+  if (s.currentRoom === 'gallery') {
+    return bus.emit(EVENTS.MASCOT_SAY, { text: `I'm right here with you in ${getEra(s.currentEra).label}. Aim at an exhibit and press E to read it. The knowledge check is at the far end of the hall.`, mood: 'force' });
+  }
   const open = s.unlockedEras.map((id) => getEra(id).label).join(', ');
-  bus.emit(EVENTS.MASCOT_SAY, { text: `I'm Chrono, a hologram sent back from 2046. Open eras: ${open}. Portals are north, the casino is east, Info ou Intox is west.`, mood: 'happy' });
+  bus.emit(EVENTS.MASCOT_SAY, { text: `I'm Chrono, a hologram sent back from 2046. Open eras: ${open}. Portals are north, the casino is east, Info ou Intox is west.`, mood: 'force' });
 });
 
 function openExhibit(exhibitId, eraId) {

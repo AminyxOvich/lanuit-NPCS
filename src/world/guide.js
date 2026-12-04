@@ -1,12 +1,16 @@
-// Chrono comes along: a second hologram of the guide that lives in the gallery and is already
-// standing in each room the player walks into (main hall, the right room, the two raised rooms).
-// The hub keeps its own Chrono on the welcome plinth; this one hides while the player is in the hub.
+// Chrono comes along: a second hologram of the guide that lives in the gallery.
+// He stays away until the player calls him with E (with nothing in the crosshair). Then he beams into
+// the player's room and from there on is already standing in each room the player walks into
+// (main hall, the right room, the two raised rooms). Aim at him and press E to talk (main.js).
+// Going back to the hub sends him home: the hub keeps its own Chrono on the welcome plinth.
 //
 //   const guide = createGuide(scene, groundAt);
 //   guide.setSpots(layout?.guideSpots)     // optional per-wing spots, else the shared footprint's
 //   guide.update(dt, t, camPos, inGallery) // each frame
 import * as THREE from 'three';
 import { createHologram } from '../features/mascot/hologram.js';
+import { bus, EVENTS } from '../core/events.js';
+import { isOverlayOpen } from '../ui/overlay.js';
 
 const GZ = -60; // gallery centre (same as museumScene.js); every era wing shares this footprint
 
@@ -36,11 +40,24 @@ export function createGuide(scene, groundAt) {
   scene.add(g);
 
   let spots = DEFAULT_SPOTS, room = null, beam = 1;
+  let called = false, inside = false, aimed = null;
+
+  // E with nothing in the crosshair calls Chrono (E on an exhibit, a door or Chrono himself does its own thing)
+  bus.on(EVENTS.EXHIBIT_FOCUSED, ({ target }) => { aimed = target; });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyE' || e.repeat || called || !inside || aimed || isOverlayOpen()) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    called = true; room = null; // placed on the next update, in the player's room
+    bus.emit(EVENTS.MASCOT_SAY, { text: "You called? I'll come with you from room to room. Aim at me and press E if you want to talk.", mood: 'force' });
+  });
 
   function place(id, camPos) {
     const list = spots[id] || DEFAULT_SPOTS[id] || DEFAULT_SPOTS.hall;
     let best = list[0], bd = Infinity;
-    for (const s of list) { const d = Math.hypot(s.x - camPos.x, s.z - camPos.z); if (d < bd) { bd = d; best = s; } }
+    for (const s of list) { // nearest spot, but not right on top of the player
+      const d = Math.hypot(s.x - camPos.x, s.z - camPos.z), score = d < 1.6 ? d + 100 : d;
+      if (score < bd) { bd = score; best = s; }
+    }
     g.position.set(best.x, groundAt(best.x, best.z), best.z);
     g.rotation.y = Math.atan2(camPos.x - best.x, camPos.z - best.z); // already facing the player
     beam = 0; // play the beam-in
@@ -51,7 +68,9 @@ export function createGuide(scene, groundAt) {
     /** Per-wing spots: { hall: [{x,z}...], right: [...], left1: [...], left2: [...] } (any subset). */
     setSpots(s) { spots = { ...DEFAULT_SPOTS, ...(s || {}) }; room = null; },
     update(dt, t, camPos, inGallery) {
-      if (!inGallery) { g.visible = false; room = null; return; }
+      inside = inGallery;
+      if (!inGallery) { g.visible = false; room = null; called = false; return; }
+      if (!called) { g.visible = false; return; }
       const now = roomAt(camPos.x, camPos.z);
       if (now !== room) { room = now; place(now, camPos); }
       g.visible = true;
