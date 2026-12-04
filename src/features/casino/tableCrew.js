@@ -113,12 +113,35 @@ function person(i, tableTop) {
   if (style === 2) { const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.12, 4, 10), hairM); back.position.set(0, -0.04, -0.06); back.scale.z = 0.6; head.add(back); }
 
   const phase = i * 1.7;
+  // reactions for the poker bots: gesture('nod'|'shake'|'cheer'|'fold'|'think'), look(worldPoint, seconds)
+  let gest = null, gt = 0, lastT = null, lookAt = null, lookLeft = 0;
+  const env = (d) => Math.sin(Math.min(1, gt / d) * Math.PI);
   return {
     group: g,
+    head,
+    gesture(kind) { gest = kind; gt = 0; },
+    look(worldPoint, seconds = 2) { lookAt = worldPoint ? worldPoint.clone() : null; lookLeft = seconds; },
     update(t) {
+      const dt = lastT === null ? 0 : Math.min(0.1, t - lastT); lastT = t;
       torso.scale.y = 1 + Math.sin(t * 1.4 + phase) * 0.015;                 // breathing
       head.rotation.y = Math.sin(t * 0.35 + phase) * 0.35;                    // looks around the table
       head.rotation.x = 0.12 + Math.max(0, Math.sin(t * 0.5 + phase * 2)) * 0.12; // glances at the cards
+      head.rotation.z = 0; torso.rotation.x = 0; g.position.y = 0;
+      if (lookLeft > 0 && lookAt) {
+        lookLeft -= dt;
+        const p = g.worldToLocal(lookAt.clone());
+        head.rotation.y = THREE.MathUtils.clamp(Math.atan2(p.x, p.z), -1.2, 1.2);
+        head.rotation.x = 0.05;
+      }
+      if (gest) {
+        gt += dt;
+        if (gest === 'nod') { head.rotation.x += Math.sin(gt * 14) * 0.22 * env(0.9); if (gt > 0.9) gest = null; }
+        else if (gest === 'shake') { head.rotation.y += Math.sin(gt * 16) * 0.35 * env(0.9); if (gt > 0.9) gest = null; }
+        else if (gest === 'cheer') { g.position.y = Math.abs(Math.sin(gt * 11)) * 0.035 * env(1.2); head.rotation.x = -0.25 * env(1.2); if (gt > 1.2) gest = null; }
+        else if (gest === 'fold') { torso.rotation.x = -0.22 * env(1.6); head.rotation.x = -0.1 * env(1.6); if (gt > 1.6) gest = null; }
+        else if (gest === 'think') { head.rotation.z = 0.22 * env(1.4); head.rotation.x = 0.25; if (gt > 1.4) gest = null; }
+        else gest = null;
+      }
     },
   };
 }
@@ -169,6 +192,8 @@ export function addTableCrew(room, kind, { npcs = 3 } = {}) {
   const lookLocal = L.dealer.clone().setY(L.top + 0.3);
   return {
     dealer,
+    // seated NPCs: { seat (Group, faces the table), who (gesture/look API) }, used by the poker bots
+    npcs: people,
     playerSeat: { eye: station.localToWorld(eyeLocal), look: station.localToWorld(lookLocal) },
   };
 }

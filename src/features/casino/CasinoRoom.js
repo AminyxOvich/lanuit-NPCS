@@ -9,6 +9,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadModel } from '../../world/assetLoader.js';
 import { addTableCrew } from './tableCrew.js';
+import { buildRouletteTable } from './table3d/roulette3d.js';
+import { buildSlotCabinet } from './table3d/slots3d.js';
 
 // Optional real 3D models, loaded with the shared assetLoader from public/assets/models/.
 // Drop a .glb with one of these names there and it replaces the code-drawn object
@@ -186,7 +188,7 @@ export class CasinoRoom {
 
   addStation(id, group, { label, color, opts, position }) {
     group.position.copy(position);
-    group.userData = { station: id, opts };
+    group.userData = { ...group.userData, station: id, opts };
     group.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;
@@ -208,106 +210,18 @@ export class CasinoRoom {
   }
 
   slotCabinet(theme) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, 1), this.mats.cabinet);
-    body.position.y = 0.95;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.05), this.mats.cabinet);
-    top.position.y = 2.2;
-    const screenTex = canvasTex(256, 256, () => {});
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
-    screen.position.set(0, 1.35, 0.51);
-    const topper = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.45), new THREE.MeshBasicMaterial({ toneMapped: false }));
-    topper.position.set(0, 2.2, 0.53);
-    const ledge = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.4), this.mats.chrome);
-    ledge.position.set(0, 0.75, 0.6);
-    const lever = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7), this.mats.chrome);
-    arm.position.y = 0.35;
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0x550011 }));
-    knob.position.y = 0.72;
-    lever.add(arm, knob);
-    lever.position.set(0.72, 1.2, 0.1);
-    g.add(body, top, screen, topper, ledge, lever);
-    g.userData.theme = theme;
-    g.userData.screen = screen;
-    g.userData.topper = topper;
-    g.userData.lever = lever;
-    return g;
+    // detailed cabinet with real drum reels (table3d/slots3d.js)
+    return buildSlotCabinet(theme, this.mats);
   }
 
   paintSlotScreens() {
-    const era = this.era;
-    for (const cab of this.cabinets) {
-      const t = THEMES[cab.userData.theme];
-      const glyphs = t.symbols.filter((s) => !s.letter).map((s) => s.glyph);
-      const tex = canvasTex(256, 256, (c, w, h) => {
-        c.fillStyle = '#05050a'; c.fillRect(0, 0, w, h);
-        for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) {
-          c.fillStyle = era.ui['--c-panel-2'].startsWith('rgba') ? '#123' : era.ui['--c-panel-2'];
-          c.fillRect(12 + r * 80, 12 + k * 80, 72, 72);
-          c.font = '48px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-          c.fillText(glyphs[(r * 3 + k) % glyphs.length], 48 + r * 80, 50 + k * 80);
-        }
-      });
-      cab.userData.screen.material.map?.dispose();
-      cab.userData.screen.material.map = tex;
-      cab.userData.screen.material.needsUpdate = true;
-      const top = canvasTex(512, 180, (c, w, h) => {
-        const g = c.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, era.ui['--c-accent']); g.addColorStop(1, era.ui['--c-accent-2']);
-        c.fillStyle = g; c.fillRect(0, 0, w, h);
-        c.fillStyle = '#000'; c.font = 'bold 54px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(t.name.toUpperCase(), w / 2, h / 2, w - 30);
-      });
-      cab.userData.topper.material.map?.dispose();
-      cab.userData.topper.material.map = top;
-      cab.userData.topper.material.needsUpdate = true;
-    }
+    for (const cab of this.cabinets) cab.userData.paint?.(this.era);
   }
 
   rouletteTable() {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.85, 2.2), this.mats.wood);
-    base.position.y = 0.42;
-    const felt = new THREE.Mesh(new THREE.BoxGeometry(4, 0.04, 2), this.mats.felt);
-    felt.position.y = 0.87;
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.85, 0.22, 48), this.mats.wood);
-    bowl.position.set(-1.25, 0.98, 0);
-    const wheelTex = canvasTex(512, 512, (c, w) => {
-      const R = w / 2, n = WHEEL_ORDER.length, seg = (Math.PI * 2) / n;
-      c.translate(R, R);
-      WHEEL_ORDER.forEach((num, i) => {
-        c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, i * seg, (i + 1) * seg); c.closePath();
-        const col = colorOf(num);
-        c.fillStyle = col === 'red' ? '#c1121f' : col === 'black' ? '#111' : '#0a8a3a';
-        c.fill();
-      });
-      c.beginPath(); c.arc(0, 0, R * 0.55, 0, 7); c.fillStyle = '#b8862b'; c.fill();
-    });
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.06, 48), [
-      this.mats.chrome, new THREE.MeshStandardMaterial({ map: wheelTex, roughness: 0.4 }), this.mats.chrome,
-    ]);
-    wheel.position.set(-1.25, 1.1, 0);
-    const spindle = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 16), this.mats.chrome);
-    spindle.position.set(-1.25, 1.25, 0);
-    // betting layout as a texture
-    const layout = canvasTex(512, 256, (c, w, h) => {
-      c.fillStyle = '#0000'; c.clearRect(0, 0, w, h);
-      c.strokeStyle = '#fff'; c.lineWidth = 2;
-      for (let col = 0; col < 12; col++) for (let row = 0; row < 3; row++) {
-        const n = col * 3 + (3 - row);
-        c.fillStyle = colorOf(n) === 'red' ? '#c1121f' : '#111';
-        c.fillRect(40 + col * 38, 20 + row * 60, 36, 58);
-        c.fillStyle = '#fff'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center';
-        c.fillText(String(n), 58 + col * 38, 56 + row * 60);
-      }
-      c.fillStyle = '#0a8a3a'; c.fillRect(4, 20, 34, 178);
-    });
-    const lay = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshStandardMaterial({ map: layout, transparent: true }));
-    lay.rotation.x = -Math.PI / 2;
-    lay.position.set(0.75, 0.9, 0);
-    g.add(base, felt, bowl, wheel, spindle, lay);
-    this.animated.push((dt) => (wheel.rotation.y += dt * 0.8));
+    // detailed wheel, ball and betting layout (table3d/roulette3d.js)
+    const g = buildRouletteTable(this.mats);
+    this.animated.push((dt) => g.userData.spinIdle(dt));
     return g;
   }
 
@@ -338,6 +252,7 @@ export class CasinoRoom {
       card.rotation.x = -Math.PI / 2;
       card.rotation.z = (Math.random() - 0.5) * 0.3;
       card.position.set(-0.5 + i * 0.26, 0.975, kind === 'blackjack' ? 0.5 : 0);
+      card.userData.decor = true;
       // which card it shows: [column 0..12 (2..A), row 0..3 (suit)], or the back for the last blackjack card
       card.userData.cell = kind === 'blackjack' && i === 3 ? [0, 4] : [Math.floor(Math.random() * 13), Math.floor(Math.random() * 4)];
       g.add(card);
@@ -349,6 +264,7 @@ export class CasinoRoom {
       for (let k = 0; k < n; k++) {
         const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), new THREE.MeshStandardMaterial({ color: chipCols[(s + k) % 5] }));
         chip.position.set(-0.6 + s * 0.4, 0.98 + k * 0.032, kind === 'blackjack' ? -0.3 : 0.45);
+        chip.userData.decor = true;
         g.add(chip);
       }
     }
@@ -587,6 +503,12 @@ export class CasinoRoom {
     this._onUp = (e) => {
       if (!this._down || Math.hypot(e.clientX - this._down.x, e.clientY - this._down.y) > 6) return;
       this._onMove(e);
+      if (this.activeGame) {
+        // playing at a table: clicks go to the game (chips on the layout, slot buttons...)
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        this.activeGame.pick?.(this.raycaster);
+        return;
+      }
       if (this.hovered) {
         const { station, opts } = this.hovered.root.userData;
         const theme = this.hovered.cabinet?.userData.subTheme;
@@ -602,6 +524,7 @@ export class CasinoRoom {
   }
 
   updateHover() {
+    if (this.activeGame) { this.renderer.domElement.style.cursor = this.activeGame.pick ? 'pointer' : 'grab'; return; }
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
     const root = hit?.object.userData.stationRoot || null;
@@ -659,18 +582,46 @@ export class CasinoRoom {
     this.applyViewShift();
   }
 
+  /**
+   * Playing a game at its table (table3d/*): the camera moves to eye and looks at look,
+   * you can still drag to look around. Station labels and the props lying on that table
+   * are hidden while you play.
+   */
+  lookFrom(eye, look) {
+    const c = this.controls;
+    this.saved ??= { min: c.minDistance, max: c.maxDistance, minP: c.minPolarAngle, maxP: c.maxPolarAngle, zoom: c.enableZoom, minA: c.minAzimuthAngle, maxA: c.maxAzimuthAngle };
+    c.minDistance = 0.05; c.maxDistance = 6; c.minPolarAngle = 0.15; c.maxPolarAngle = Math.PI * 0.7; c.enableZoom = true;
+    c.minAzimuthAngle = -Infinity; c.maxAzimuthAngle = Infinity;
+    this.intro = null;
+    this.flyTo = { t: 0, fromT: c.target.clone(), toT: look.clone(), fromP: this.camera.position.clone(), toP: eye.clone() };
+    this.applyViewShift();
+  }
+
+  /** Enter or leave play mode for a station. */
+  setPlaying(station, game) {
+    this.activeGame = game || null;
+    this.seatedAt = game ? station : null;
+    Object.entries(this.stations).forEach(([id, s]) => {
+      s.userData.label.visible = !game;
+      s.traverse((o) => { if (o.userData.decor) o.visible = !(game && id === station); });
+    });
+    if (game) this.crews?.[station]?.dealer.lookAt(this.camera.position);
+    this.applyViewShift();
+  }
+
   /** While seated the game panel covers the bottom of the screen: shift the picture up so the table stays visible. */
   applyViewShift() {
     const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
-    if (this.seatedAt) this.camera.setViewOffset(w, h, 0, h * 0.26, w, h);
+    // the key bar at the bottom is small: shift the picture up a little so the table stays clear of it
+    if (this.seatedAt) this.camera.setViewOffset(w, h, 0, h * (this.activeGame ? 0.07 : 0.26), w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
   /** Leave the seat and go back to the free floor view. */
-  stand() {
-    if (!this.seatedAt) return;
-    const station = this.seatedAt;
+  stand(which) {
+    const station = which || this.seatedAt;
+    if (!station) return;
     this.seatedAt = null;
     this.applyViewShift();
     const c = this.controls, s = this.saved;
@@ -700,7 +651,10 @@ export class CasinoRoom {
 
   loop() {
     if (this.disposed) return;
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.05, raw);
+    // games keep real time on slow machines (up to 4 fps); timeScale is a test hook
+    const gameDt = Math.min(0.25, raw) * (this.timeScale || 1);
     const t = this.clock.elapsedTime;
     if (this.intro && this.intro.t < 1) {
       this.intro.t = Math.min(1, this.intro.t + dt / 2.2);
@@ -714,6 +668,8 @@ export class CasinoRoom {
       this.camera.position.lerpVectors(this.flyTo.fromP, this.flyTo.toP, e);
     }
     this.animated.forEach((f) => f(dt, t));
+    this.activeGame?.update?.(gameDt, t);
+    if (!this.activeGame) this.cabinets?.forEach((c) => c.userData.idle?.(t));
     this.eraAnim?.(t, dt);
     if (this.oneShots) this.oneShots = this.oneShots.filter((f) => f(dt));
     Object.values(this.stations).forEach((s, i) => (s.userData.label.position.y = s.userData.labelY + Math.sin(t * 2 + i) * 0.06));

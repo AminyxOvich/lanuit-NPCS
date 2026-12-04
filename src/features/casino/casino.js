@@ -12,6 +12,14 @@ import { mountRoulette } from './games/roulette.js';
 import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
 import { setCardDeck } from './games/cards.js';
+import { createBlackjack3D } from './table3d/blackjack3d.js';
+import { createPoker3D } from './table3d/poker3d.js';
+import { createRoulette3D } from './table3d/roulette3d.js';
+import { createSlots3D } from './table3d/slots3d.js';
+
+// Playable 3D tables (used whenever WebGL works); the 2D panels stay as the fallback.
+const GAMES3D = { slots: createSlots3D, roulette: createRoulette3D, blackjack: createBlackjack3D, poker: createPoker3D };
+const FLOOR_KEYS = { 1: 'slots', 2: 'roulette', 3: 'blackjack', 4: 'poker' };
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
 const deckReady = {}; // deck -> true once the image loaded (falls back to CSS cards otherwise)
@@ -102,6 +110,18 @@ export function createCasino(o) {
         </aside>
       </div>
     </section>
+    <section class="playbar hidden" aria-live="polite">
+      <div class="pb-head">
+        <b class="pb-title"></b>
+        <span class="pb-status"></span>
+        <div class="pb-side">
+          <button class="pb-key" data-act="facts" title="History facts (I)"><span class="caps"><kbd>I</kbd></span>Facts</button>
+          <button class="pb-key" data-act="close" title="Stand up and go back to the casino floor"><span class="caps"><kbd>Esc</kbd></span>Stand up</button>
+        </div>
+      </div>
+      <div class="pb-keys"></div>
+    </section>
+    <div class="fact-dock hidden"></div>
     <div class="cz-toasts"></div>
     <div class="bigwin hidden"><div class="bw-text"></div></div>
     <div class="modal hidden"></div>`;
@@ -115,7 +135,7 @@ export function createCasino(o) {
       onHover: (station, theme) => {
         const hint = $('.hover-hint');
         if (!station) return hint.classList.add('hidden');
-        hint.textContent = `Play ${theme ? THEME_NAMES[theme] : GAMES[station].name}`;
+        hint.textContent = `Play ${theme ? THEME_NAMES[theme] : station === 'poker' ? 'Texas Hold\u2019em' : GAMES[station].name} · or press ${Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === station)}`;
         hint.classList.remove('hidden');
       },
     });
@@ -212,6 +232,7 @@ export function createCasino(o) {
   function handleInternal(type, detail) {
     if (destroyed) return;
     if (type === 'coins' || type === 'practice') syncHud();
+    if ((type === 'coins' || type === 'outcome' || type === 'practice') && active?.three) ui.refresh();
     if (type === 'practice') toast(detail.on ? `Practice table: ${detail.chips} play chips, nothing is won or lost for real` : 'Back to real tokens', 'good');
     if (type === 'outcome') {
       syncHud();
@@ -237,12 +258,51 @@ export function createCasino(o) {
     }
   }
 
+  const ui = {
+    status(text, kind = '') { const el = $('.pb-status'); el.textContent = text; el.className = `pb-status ${kind}`; },
+    refresh() {
+      if (!active?.three) return;
+      $('.pb-keys').innerHTML = active.api.controls().filter((c) => !c.hidden).map((c) =>
+        `<button class="pb-key ${c.on ? '' : 'off'} ${c.active ? 'active' : ''}" data-ctl="${c.id}" ${c.on ? '' : 'disabled'}><span class="caps">${(c.caps || []).map((k) => `<kbd>${k}</kbd>`).join('')}</span>${c.label}</button>`).join('');
+      syncHud();
+    },
+  };
+  const currentDeck = () => { const e = getEra(era); return e.deck ? deckUrl(e.deck) : null; };
+
+  function open3D(id, opts) {
+    const create = GAMES3D[id];
+    if (!room || !create || root.classList.contains('no-webgl')) return false;
+    let api;
+    active = { id, three: true, api: null };
+    try {
+      api = create({ room, economy, sfx, ui, toast, celebrate, deckUrl: currentDeck(), get era() { return getEra(era); } }, opts);
+    } catch (err) {
+      console.warn('[casino] 3D table failed, using the 2D panel', err);
+      active = null;
+      return false;
+    }
+    active.api = api;
+    room.setPlaying(id, api);
+    root.classList.add('playing');
+    $('.pb-title').textContent = `${GAMES[id].icon} ${api.title || GAMES[id].name}`;
+    $('.playbar').classList.remove('hidden');
+    $('.fact-dock').appendChild($('.fact-card'));
+    $('.fact-dock').classList.toggle('hidden', !!factsHidden);
+    showFact(id);
+    ui.refresh();
+    root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
+    emit('open', { game: id, mode: '3d' });
+    return true;
+  }
+  let factsHidden = false;
+
   function open(id, opts = {}) {
     const g = GAMES[id];
     if (!g || destroyed) return;
     sfx.unlock();
     if (active?.id === id && !opts.theme) return;
     closeGame();
+    if (open3D(id, opts)) return;
     $('.panel h2').innerHTML = `<span>${g.icon}</span> ${g.name}`;
     $('.panel').classList.remove('hidden');
     $('.panel').dataset.game = id;
@@ -261,6 +321,20 @@ export function createCasino(o) {
 
   function closeGame() {
     if (!active) return;
+    if (active.three) {
+      const id = active.id;
+      active.api?.destroy();
+      active = null;
+      room.setPlaying(null, null);
+      room.stand(id);
+      root.classList.remove('playing');
+      $('.playbar').classList.add('hidden');
+      $('.fact-dock').classList.add('hidden');
+      $('.panel-body').appendChild($('.fact-card'));
+      root.querySelectorAll('.game-btn').forEach((b) => b.classList.remove('active'));
+      syncHud();
+      return;
+    }
     active.api?.destroy();
     active = null;
     $('.panel').classList.add('hidden');
@@ -286,20 +360,45 @@ export function createCasino(o) {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.ctl && active?.three) { sfx.unlock(); active.api.act(b.dataset.ctl); return ui.refresh(); }
     if (b.dataset.game) return open(b.dataset.game);
     if (b.dataset.era) { sfx.click(); return setEra(+b.dataset.era); }
     switch (b.dataset.act) {
       case 'close': closeGame(); break;
       case 'fact': showFact(active?.id || 'casino'); break;
+      case 'facts': factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); break;
       case 'practice-off': if (!economy.stopPractice()) toast('Finish the current round first', 'bad'); syncHud(); break;
       case 'mute': sfx.setMuted(!sfx.muted); b.textContent = sfx.muted ? '🔇' : '🔊'; break;
     }
   });
   // Esc inside a game goes back to the casino floor instead of closing the whole casino.
+  // At a 3D table every action has a key (shown in the key bar); on the floor 1-4 go to a table.
   const onKey = (e) => {
-    if (e.key !== 'Escape') return;
-    if (!$('.modal').classList.contains('hidden')) { $('.modal').classList.add('hidden'); e.stopImmediatePropagation(); return; }
-    if (active) { closeGame(); e.stopImmediatePropagation(); }
+    if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target?.closest?.('input, textarea, select')) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape') {
+      if (!$('.modal').classList.contains('hidden')) { $('.modal').classList.add('hidden'); stop(); return; }
+      if (active) { closeGame(); stop(); }
+      return;
+    }
+    if (!$('.modal').classList.contains('hidden')) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!active) {
+      if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); }
+      return;
+    }
+    if (!active.three) return;
+    if (key === 'i') { stop(); factsHidden = !factsHidden; $('.fact-dock').classList.toggle('hidden', factsHidden); return; }
+    if (key === 'm') { stop(); $('[data-act="mute"]').click(); return; }
+    if (/^[0-9]$/.test(key) && active.api.onDigit) { stop(); active.api.onDigit(key); return; }
+    const ctl = active.api.controls().find((c) => c.keys?.includes(key));
+    if (!ctl) return;
+    stop();
+    if (e.repeat && !key.startsWith('Arrow')) return;
+    sfx.unlock();
+    if (ctl.on) active.api.act(ctl.id);
+    ui.refresh();
   };
   window.addEventListener('keydown', onKey, true);
 
