@@ -69,7 +69,6 @@ function visorCanvas() {
     // status bar
     c.font = '700 20px ui-monospace, Consolas, monospace'; c.fillStyle = AMBER;
     c.fillText('IRIS · VR ASSISTANT · CONCEPT', W * 0.14, 118);
-    c.textAlign = 'right'; c.fillStyle = 'rgba(255,200,96,0.8)'; c.fillText('V · take off', W * 0.72, 118); c.textAlign = 'left';
     const dots = '•'.repeat(1 + (Math.floor(st.t * 3) % 3));
     c.font = '400 18px ui-monospace, Consolas, monospace'; c.fillStyle = 'rgba(127,230,255,0.85)';
     c.fillText(st.target ? `LOCKED · ${st.target.kind.toUpperCase()}` : `SCANNING ${dots}`, W * 0.14, 144);
@@ -77,18 +76,25 @@ function visorCanvas() {
     c.strokeStyle = st.target ? AMBER : 'rgba(127,230,255,0.8)'; c.lineWidth = 2;
     c.beginPath(); c.arc(W / 2, H / 2, st.target ? 9 : 14, 0, Math.PI * 2); c.stroke();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.beginPath(); c.moveTo(W / 2 + dx * 20, H / 2 + dy * 20); c.lineTo(W / 2 + dx * 30, H / 2 + dy * 30); c.stroke(); }
-    // the info card, lower right
-    const cw = Math.min(460, W * 0.36), cx = W * 0.88 - cw, cy = H * 0.5, ch = H * 0.36;
+    // how to take it off: always shown, under the status line (clear of the page's own panels)
+    c.font = '700 24px system-ui, "Segoe UI", sans-serif'; const hint = 'Press V to take off the headset', hw = c.measureText(hint).width + 36;
+    c.fillStyle = 'rgba(10,14,22,0.8)'; c.fillRect(W * 0.14 - 4, 162, hw, 42); c.strokeStyle = AMBER; c.lineWidth = 2; c.strokeRect(W * 0.14 - 4, 162, hw, 42);
+    c.fillStyle = '#fff6e6'; c.fillText(hint, W * 0.14 + 14, 191);
+    // the info card, lower right: only while you look at something (fades like the E prompt)
+    if (st.card < 0.02) { tex.needsUpdate = true; return; }
+    c.globalAlpha = st.card;
+    const cw = Math.min(460, W * 0.36), cx = W * 0.88 - cw, cy = H * 0.42, ch = H * 0.36;
     c.fillStyle = 'rgba(10,14,22,0.78)'; c.fillRect(cx, cy, cw, ch);
-    c.strokeStyle = st.target ? AMBER : 'rgba(127,230,255,0.6)'; c.lineWidth = 2; c.strokeRect(cx, cy, cw, ch);
-    c.fillStyle = st.target ? AMBER : CYAN; c.fillRect(cx, cy, 6, ch);
-    c.font = '700 16px ui-monospace, Consolas, monospace'; c.fillStyle = st.target ? AMBER : CYAN;
-    c.fillText(st.target ? 'DETECTED' : 'IRIS', cx + 22, cy + 30);
+    c.strokeStyle = st.detected ? AMBER : 'rgba(127,230,255,0.6)'; c.lineWidth = 2; c.strokeRect(cx, cy, cw, ch);
+    c.fillStyle = st.detected ? AMBER : CYAN; c.fillRect(cx, cy, 6, ch);
+    c.font = '700 16px ui-monospace, Consolas, monospace'; c.fillStyle = st.detected ? AMBER : CYAN;
+    c.fillText(st.detected ? 'DETECTED' : 'IRIS', cx + 22, cy + 30);
     c.font = '700 28px system-ui, "Segoe UI", sans-serif'; c.fillStyle = '#fff6e6';
     c.fillText(st.title, cx + 22, cy + 66, cw - 40);
     c.font = '400 19px system-ui, "Segoe UI", sans-serif'; c.fillStyle = '#e6dccb';
     wrap(c, st.text, cx + 22, cy + 100, cw - 44, 25, st.chars);
     if (st.source) { c.font = '400 13px ui-monospace, Consolas, monospace'; c.fillStyle = 'rgba(230,220,203,0.6)'; c.fillText(`Source: ${st.source}`, cx + 22, cy + ch - 16, cw - 44); }
+    c.globalAlpha = 1;
     tex.needsUpdate = true;
   };
   return { tex, draw };
@@ -124,12 +130,12 @@ export function createVR({ cam, prop, spots, roomOf }) {
   brackets.renderOrder = 1001; brackets.frustumCulled = false; brackets.visible = false; root.add(brackets);
   noRaycast(root);
 
-  let worn = false, fade = 0, flash = 0, target = null, since = 0, spoken = null, lastKey = '';
+  let worn = false, fade = 0, flash = 0, target = null, since = 0, spoken = null, lastKey = '', card = 0, shown = null, wornAt = 0;
   const intro = { title: 'Headset on', text: 'Hi, I am IRIS. Look at anything in the room and I will tell you what it is. Press V to take the headset off.' };
   const v = new THREE.Vector3(), fwd = new THREE.Vector3();
 
   const api = { takeOff: () => takeOff() };
-  function putOn() { if (worn) return; worn = true; live = api; flash = 1; target = null; spoken = null; since = null; prop.visible = false; say(intro.text); }
+  function putOn() { if (worn) return; worn = true; live = api; flash = 1; target = null; spoken = null; since = null; wornAt = null; prop.visible = false; say(intro.text); }
   function takeOff() { if (!worn) return; worn = false; if (live === api) live = null; prop.visible = true; hush(); }
   prop.traverse((o) => { o.userData.interact = { type: 'world', label: 'Wear the VR headset', use: putOn }; });
 
@@ -159,16 +165,21 @@ export function createVR({ cam, prop, spots, roomOf }) {
     overlay.scale.set(h * aspect * 1.02, h * 1.02, 1);
 
     if (since === null) since = t;
+    if (wornAt === null) wornAt = t;
     const now = worn ? pick() : null;
     if (worn && now !== target) { target = now; since = t; } // taking it off keeps the last card while the visor fades
     // speak once the gaze has rested on something for a moment
     if (target && t - since > 0.7 && spoken !== target) { spoken = target; say(`${target.name}. ${target.text}`); }
     if (!target && spoken && t - since > 2.5) spoken = null;
 
-    const showing = target || intro, el = Math.max(0, t - since);
-    const text = target ? target.text : intro.text, chars = Math.min(text.length, Math.floor(el * 48));
-    const st = { t, fade, flash, target, title: target ? target.name : intro.title, text, chars, source: target?.source || '' };
-    const key = `${showing.title || showing.name}|${chars}|${Math.floor(t * 3)}|${flash > 0 ? Math.round(flash * 10) : 0}|${Math.round(fade * 10)}|${aspect.toFixed(2)}`;
+    // the card shows what you look at (or the intro for the first seconds), and fades out when you look away
+    const want = target || (worn && t - wornAt < 6 ? intro : null);
+    if (want) shown = want;
+    card += ((want ? 1 : 0) - card) * Math.min(1, dt * (want ? 8 : 4));
+    const showing = shown || intro, el = Math.max(0, t - (target ? since : wornAt ?? t));
+    const text = showing.text, chars = Math.min(text.length, Math.floor(el * 48));
+    const st = { t, fade, flash, card, target, detected: showing !== intro, title: showing.name || showing.title, text, chars, source: showing.source || '' };
+    const key = `${st.title}|${chars}|${Math.floor(t * 3)}|${flash > 0 ? Math.round(flash * 10) : 0}|${Math.round(fade * 10)}|${Math.round(card * 20)}|${aspect.toFixed(2)}`;
     if (key !== lastKey) { lastKey = key; vc.draw(aspect, st); }
 
     brackets.visible = !!target;
