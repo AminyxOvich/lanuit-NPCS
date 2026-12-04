@@ -11,8 +11,8 @@
 //                 IEA chart, Earth under a haze, turbines vs a smoking stack).
 //   Left stairs — BIOTECH & PRECISION HEALTH (raised): DNA helix with an edit window, protein ribbon,
 //                 a digital-twin body, a sequencer.
-//   Left stairs — NANOTECH (raised): quantum-dot vials, carbon nanotube, graphene, molecular shuttle
-//                 and motor, a lipid nanoparticle.
+//   Left stairs — NANOTECH (raised): an animated assembly theatre (atoms → graphene → nanotube →
+//                 fibre → product), mRNA delivery into a cell, quantum-dot vials, molecular machines.
 // Era exhibits from eras.json stand in the hall (lunar-logistics), compute room (ocean-watch) and
 // biotech room (field-lab). Returns the same layout shape as era1.js: { slot, ground, lights }.
 import * as THREE from 'three';
@@ -24,8 +24,10 @@ import { basic, std, boxAt, cylAt, put, rnd, cargoLander, regolithTexture, heatG
 import {
   infoPanel, glowTitle, proximity, holoAssistant, dronePad, droneFleet, quantumChandelier, blochSphere, surfaceCode,
   rackFaces, liveRack, neuralNet, smoke, windTurbine, hazyEarth, energyChart, heatShimmer, dnaHelix, proteinRibbon, bodyTwin,
-  quantumDotRack, nanotube, grapheneSheet, rotaxane, molecularMotor, lipidNanoparticle,
+  quantumDotRack, grapheneSheet, rotaxane, molecularMotor, futureFloor, flowLine, footRipples,
 } from './era3Labs.js';
+import { nanoAssembly, mrnaDelivery } from './era3Nano.js';
+import { echoGuide } from './era3Guide.js';
 
 const faceToward = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 const MINT = 0x4fe0a8;
@@ -78,11 +80,11 @@ export function buildEra3Wing(group, colliders, kit) {
     colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
     return m;
   };
-  const floorAt = (x0, x1, z0, z1, y = 0, mat = style.floor) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); f.rotation.x = -Math.PI / 2; f.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); group.add(f); return f; };
+  const floorAt = (x0, x1, z0, z1, y = 0, mat = futureFloor(x1 - x0, z1 - z0)) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); f.rotation.x = -Math.PI / 2; f.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); group.add(f); return f; };
   const ceilAt = (x0, x1, z0, z1, y, mat) => { const c = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat); c.rotation.x = Math.PI / 2; c.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); group.add(c); return c; };
   const block = (x, z, hw, hd = hw) => colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
   const add = (obj, x, y, z, rotY = 0) => put(deco, obj, x, y, z, rotY);
-  const floorLine = (x0, z0, x1, z1, y = 0.006) => { const len = Math.hypot(x1 - x0, z1 - z0); const m = new THREE.Mesh(new THREE.PlaneGeometry(0.06, len), glowLine); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan2(x1 - x0, z1 - z0); m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); deco.add(m); };
+  const floorLine = (x0, z0, x1, z1, y = 0.006) => { const len = Math.hypot(x1 - x0, z1 - z0); const m = flowLine(len); m.rotation.x = -Math.PI / 2; m.rotation.z = -Math.atan2(x1 - x0, z1 - z0); m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); deco.add(m); };
   const pedestal = (x, y, z, h = 0.9, r = 0.4) => { cylAt(deco, r, r + 0.05, h, white, x, y + h / 2, z, 32); const rim = new THREE.Mesh(new THREE.TorusGeometry(r + 0.01, 0.012, 4, 48), glowLine); rim.rotation.x = Math.PI / 2; rim.position.set(x, y + h, z); deco.add(rim); block(x, z, r + 0.1); return y + h; };
 
   // ================= main hall =================
@@ -122,7 +124,7 @@ export function buildEra3Wing(group, colliders, kit) {
 
   // ECHO, the holographic assistant (wakes as you walk up)
   const prox = proximity(doors, 4.6); prox.group.position.set(0, 0, GZ + 1.5); group.add(prox.group); prox.register();
-  add(holoAssistant(prox), 0, 0, GZ + 1.5);
+  add(holoAssistant(prox, { guide: !!kit.cam }), 0, 0, GZ + 1.5);
   block(0, GZ + 1.5, 1.95);
   const echoSign = infoPanel(1.8, 0.75, { tag: 'SCENARIO', title: 'ECHO, a concept assistant', body: ['Walk up and it wakes. Today’s assistants already talk, see and write code; a truly general AI does not exist yet.'] });
   echoSign.rotation.x = -0.5; add(echoSign, 0, 0.62, GZ + 3.85);
@@ -230,16 +232,17 @@ export function buildEra3Wing(group, colliders, kit) {
   const raised = [];
   const blockMat = std(0x1d2629, { roughness: 0.6, metalness: 0.3 });
   const lightFloor = pbr('terrazzo', { rx: 3, ry: 3, color: tint('#cfd8d5', 0.6), roughness: 0.35 });
-  function raisedRoom({ z0, z1, doorZ, wallMat, title, titleColor, ceilMat }) {
+  function raisedRoom({ z0, z1, doorZ, wallMat, title, titleColor, ceilMat, floorMat }) {
     const x0 = -18, x1 = -8.2, rcx = (x0 + x1) / 2, rcz = (z0 + z1) / 2;
     boxAt(group, STAIR_END - x0, RISE, z1 - z0, blockMat, (x0 + STAIR_END) / 2, RISE / 2, rcz);
     for (const [a, b] of [[z0, doorZ - DOOR_W / 2], [doorZ + DOOR_W / 2, z1]]) {
       boxAt(group, -8 - STAIR_END, RISE, b - a, blockMat, (STAIR_END - 8) / 2, RISE / 2, (a + b) / 2);
       colliders.push({ minX: STAIR_END, maxX: -8, minZ: a, maxZ: b });
     }
-    floorAt(x0, STAIR_END, z0, z1, RISE + 0.003, lightFloor);
-    floorAt(STAIR_END, x1, z0, doorZ - DOOR_W / 2, RISE + 0.003, lightFloor);
-    floorAt(STAIR_END, x1, doorZ + DOOR_W / 2, z1, RISE + 0.003, lightFloor);
+    const fm = (w, d) => (floorMat ? floorMat(w, d) : lightFloor);
+    floorAt(x0, STAIR_END, z0, z1, RISE + 0.003, fm(STAIR_END - x0, z1 - z0));
+    floorAt(STAIR_END, x1, z0, doorZ - DOOR_W / 2, RISE + 0.003, fm(x1 - STAIR_END, doorZ - DOOR_W / 2 - z0));
+    floorAt(STAIR_END, x1, doorZ + DOOR_W / 2, z1, RISE + 0.003, fm(x1 - STAIR_END, z1 - doorZ - DOOR_W / 2));
     for (let k = 1; k <= NSTEP; k++) {
       const xs = -8 - RUN * (k - 1), h = STEP * k;
       boxAt(group, Math.abs(STAIR_END - xs), h, DOOR_W, white, (xs + STAIR_END) / 2, h / 2, doorZ);
@@ -278,10 +281,11 @@ export function buildEra3Wing(group, colliders, kit) {
   const bioLight = new THREE.PointLight(0xdff8ff, 10, 9, 1.6); bioLight.position.set(-14.5, H - 1.2, bio.rcz); group.add(bioLight);
 
   // ---------- NANOTECH ----------
-  const nano = raisedRoom({ z0: GZ - 8.8, z1: GZ + 0.8, doorZ: L2, wallMat: std(0x12161c, { roughness: 0.6 }), title: 'NANOTECH', titleColor: '#9fe8ff', ceilMat: std(0x0a0c10) });
-  add(nanotube(4.6, 0.45), -14.6, RISE + 3.7, nano.rcz);
-  for (const x of [-16.9, -12.3]) cylAt(deco, 0.01, 0.01, H - RISE - 3.7, slate, x, (H + RISE + 3.7) / 2, nano.rcz, 4);
-  add(grapheneSheet(2.6, 1.7), nano.x0 + 0.15, RISE + 2.5, nano.rcz, Math.PI / 2);
+  const nano = raisedRoom({ z0: GZ - 8.8, z1: GZ + 0.8, doorZ: L2, wallMat: std(0x12161c, { roughness: 0.6 }), title: 'NANOTECH', titleColor: '#9fe8ff', ceilMat: std(0x0a0c10), floorMat: (w, d) => futureFloor(w, d, { tone: '#0a1016', seam: '#9fe8ff' }) });
+  // the assembly theatre: atoms → graphene → nanotube → fibre → a product, on a loop
+  add(nanoAssembly(), -14.9, RISE, nano.rcz, Math.PI / 2); block(-14.9, nano.rcz, 1.45);
+  add(grapheneSheet(2.0, 1.3), nano.x0 + 0.15, RISE + 2.4, nano.rcz - 3.1, Math.PI / 2);
+  add(infoPanel(2.2, 1.6, { tag: 'SCALE', title: 'How small is a nanometre?', body: ['A billionth of a metre. A sheet of paper is about 100,000 nanometres thick; a strand of DNA is about 2.5 nanometres wide.'], source: 'nano.gov/nanotech-101/what/nano-size', accent: '#9fe8ff' }), nano.x0 + 0.03, RISE + 2.4, nano.rcz + 3.1, Math.PI / 2);
   boxAt(group, 2.2, 0.06, 0.7, white, -15.6, RISE + 0.9, nano.z0 + 0.45); boxAt(deco, 2.0, 0.84, 0.6, slate, -15.6, RISE + 0.45, nano.z0 + 0.45); block(-15.6, nano.z0 + 0.45, 1.1, 0.4);
   add(quantumDotRack(8), -15.6, RISE + 0.93, nano.z0 + 0.45);
   boxAt(deco, 1.6, 0.04, 0.1, basic(0x9a6aff), -15.6, RISE + 1.8, nano.z0 + 0.3);
@@ -290,7 +294,7 @@ export function buildEra3Wing(group, colliders, kit) {
   const rotTop = pedestal(-13.0, RISE, nano.z1 - 1.3, 0.95, 0.45); add(rotaxane(1.4), -13.0, rotTop + 0.45, nano.z1 - 1.3);
   const motTop = pedestal(-15.0, RISE, nano.z1 - 1.3, 0.95, 0.4); add(molecularMotor(), -15.0, motTop + 0.05, nano.z1 - 1.3);
   add(infoPanel(2.4, 1.55, { tag: '2016', title: 'Machines made of molecules', body: ['Rings that shuttle along an axle and rotors that spin one way: the designers of molecular machines won the 2016 Chemistry Nobel.'], source: 'nobelprize.org/prizes/chemistry/2016/press-release', accent: '#9fe8ff' }), -14.0, RISE + 2.6, nano.z1 - 0.03, Math.PI);
-  const lnpTop = pedestal(-12.6, RISE, nano.z0 + 1.6, 0.8, 0.4); add(lipidNanoparticle(0.45), -12.6, lnpTop + 0.7, nano.z0 + 1.6);
+  const lnpTop = pedestal(-12.6, RISE, nano.z0 + 1.6, 0.8, 0.4); add(mrnaDelivery(), -12.6, lnpTop + 0.55, nano.z0 + 1.6);
   add(infoPanel(1.9, 1.35, { tag: '2023', title: 'Medicine in a fat bubble', body: ['mRNA vaccines travel inside lipid nanoparticles. The mRNA work behind them won the 2023 Nobel in Physiology or Medicine.'], source: 'nobelprize.org/prizes/medicine/2023/press-release', accent: '#9fe8ff' }), -12.0, RISE + 2.4, nano.z0 + 0.03);
   const nanoLight = new THREE.PointLight(0x9fe8ff, 9, 9, 1.6); nanoLight.position.set(-14.5, H - 1.4, nano.rcz); group.add(nanoLight);
 
@@ -311,6 +315,32 @@ export function buildEra3Wing(group, colliders, kit) {
     }
     return null;
   };
+
+  // ECHO, the roaming guide, and footstep ripples (need the live camera from museumScene)
+  if (kit.cam) {
+    const inside = (x, z) => x > -18.5 && x < 23 && z > GZ - 15.5 && z < GZ + 15.5;
+    const welcome = { tag: 'CONCEPT · SCENARIO', title: 'Hello, I’m ECHO', pages: [
+      'I’m an imagined assistant for this museum, not a real product. Walk on and I’ll come with you and explain what you’re looking at.',
+      'Real assistants today can talk, see, write code and search. A truly general AI, one that learns any task a person can, does not exist yet.',
+      'Right: the Quantum room and Compute & Energy. Left, up the stairs: Biotech & Health and Nanotech. Look up for the delivery drones.',
+    ] };
+    const spots = [
+      { x: 0, z: GZ + 11, r: 4, tag: 'WELCOME', title: '2026–2035: the near future', pages: ['Everything on these walls really happened or is a published plan. Anything imagined is marked SCENARIO.', 'Walk to the middle of the hall to meet me on my dais.'] },
+      { x: -5.6, z: GZ + 2, r: 2.8, tag: 'THE ROAD TO AI', title: 'How machines learned', pages: ['2012: a neural network, AlexNet, wins an image-recognition contest by a wide margin.', '2016: AlphaGo beats Lee Sedol at Go. 2017: the transformer design behind today’s language models.'], source: 'papers.nips.cc · arxiv.org/abs/1706.03762' },
+      { x: 5.6, z: GZ + 2, r: 2.8, tag: 'THE ROAD TO AI', title: 'AI reaches everyone', pages: ['November 2022: ChatGPT is released to the public and reaches millions of people within days.', '2024: Nobel prizes in physics and chemistry go to work on machine learning and AlphaFold.'], source: 'nobelprize.org/prizes/physics/2024' },
+      { x: 0, z: GZ - 7.5, r: 3.2, tag: 'HOW IT WORKS', title: 'A neural network', pages: ['Each dot above is a “neuron” and each line a weight. Training nudges the weights, millions or billions of them, until the answers get better.'] },
+      { x: 5.6, z: GZ - 10.5, r: 2.8, tag: 'SCENARIO', title: 'General AI?', pages: ['No one has built it yet. Researchers disagree on whether, when and how. Treat this wall as a question, not a prediction.'] },
+      { x: -5.6, z: GZ - 10.5, r: 2.8, tag: 'THE ROAD TO AI', title: 'Proteins, predicted', pages: ['AlphaFold2 predicts a protein’s 3D shape from its sequence, a problem biologists had worked on for 50 years.'], source: 'nobelprize.org/prizes/chemistry/2024' },
+      { x: 0, z: GZ - 13, r: 3, tag: 'LOOK UP', title: 'Delivery drones', pages: ['These drones carry parcels between two pads. Real ones already fly: Zipline reported 1.6 million deliveries by September 2025, many of them medical supplies.'], source: 'gna.org.gh (Sept 2025)' },
+      { x: 17.6, z: R1, r: 5.2, tag: 'QUANTUM', title: 'Computers that use qubits', pages: ['A qubit can hold a blend of 0 and 1. Many qubits together can explore problems in ways normal bits cannot.', 'The hard part is errors. In 2024 Google’s Willow chip showed errors shrinking as its grid of qubits grew: 3×3, 5×5, 7×7, on the wall.', 'The gold chandelier is a dilution refrigerator. It keeps the chip colder than outer space.'], source: 'blog.google/technology/research/google-willow-quantum-chip' },
+      { x: 17.6, z: R2, r: 5.2, tag: 'COMPUTE & ENERGY', title: 'The cost of thinking machines', pages: ['Data centres used about 415 TWh of electricity in 2024, roughly 1.5% of the world’s total. The IEA expects about 945 TWh by 2030.', 'Renewables are growing fast, but today coal still supplies about 30% of data-centre power. Clean energy is racing the demand.'], source: 'IEA, Energy and AI (2025)' },
+      { x: -14, z: L1, r: 5, raised: true, tag: 'BIOTECH & HEALTH', title: 'Medicine made for one person', pages: ['AlphaFold predicts protein shapes; its makers shared the 2024 Chemistry Nobel with David Baker, who designs new proteins.', 'In 2025, doctors at CHOP and Penn built a gene edit for one baby, KJ, in about six months. It reached his liver in lipid nanoparticles.'], source: 'penntoday.upenn.edu (May 2025)' },
+      { x: -14, z: L2, r: 5, raised: true, tag: 'NANOTECH', title: 'Building from atoms up', pages: ['Watch the stage: carbon atoms bond into graphene, the sheet becomes a nanotube, tubes become fibre, and fibre ends up in real products.', 'A nanometre is a billionth of a metre. At that size, materials change: gold looks red, and a crystal’s size sets its colour.', 'On the pedestal by the wall: how mRNA medicine gets into a cell, carried by a lipid nanoparticle.'], source: 'nano.gov · nobelprize.org' },
+    ];
+    deco.add(echoGuide({ cam: kit.cam, home: new THREE.Vector3(0, 2.35, GZ + 1.5), dock: 4.6, inside, welcome, spots }));
+    deco.add(footRipples(kit.cam, (x, z) => ground(x, z) ?? 0, inside));
+    noRaycast(deco);
+  }
 
   const SLOTS = {
     'lunar-logistics': { x: 4.6, y: 0, z: GZ - 7.6, rotY: faceToward(4.6, GZ - 7.6, 0, GZ - 4), easel: { x: -4.6, z: GZ - 7.6, rotY: faceToward(-4.6, GZ - 7.6, 0, GZ - 4) } },

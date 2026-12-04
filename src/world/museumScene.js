@@ -581,9 +581,9 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style, doors) {
+function buildGalleryShell(group, colliders, era, style, doors, cam) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
-  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors });
+  if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
     ? { lowMat: style.low, topMat: style.kind === 'station' ? style.trim : style.stone, lowH: style.lowH, depth: 0.04 }
@@ -676,7 +676,7 @@ async function galleryModel() {
   return m ? m.clone(true) : null;
 }
 
-async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly } = {}) {
+async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
@@ -688,7 +688,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    layout = buildGalleryShell(group, colliders, era, style, doors) || null;
+    layout = buildGalleryShell(group, colliders, era, style, doors, cam) || null;
   }
   galleryGround = layout?.ground || null;
 
@@ -786,6 +786,7 @@ export function createMuseum(scene) {
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
   let galleryEra = null, galleryAnomalyId = null, prepping = null;
+  const galleryDoors = [];
   let currentEra = null, inGallery = false, firstHub = true;
   let walking = false, walkedOut = false, pendingLook = null, cooldown = 0;
   const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
@@ -855,9 +856,11 @@ export function createMuseum(scene) {
   async function buildGalleryFor(eraId, anomaly) {
     if (gallery) { scene.remove(gallery); disposeTree(gallery); }
     if (galleryDoor) doors.remove(galleryDoor);
+    for (const d of galleryDoors.splice(0)) doors.remove(d); // doors and sensors the last wing registered
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
+    const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
     galleryLights.forEach((l, i) => {
