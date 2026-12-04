@@ -29,7 +29,9 @@ import { palm, bookshelf, framedArt, drawOldMap, drawStarChart, globeOnStand, or
 import { triggerInteract } from './interactions.js';
 import { setGroundHeight } from './playerController.js';
 import { createHologram } from '../features/mascot/hologram.js';
+import { createGuide, SPOTS_BY_KIND } from './guide.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
+import { buildEra2Wing, exhibitModel2 } from './era2.js';
 import { buildEra3Wing, exhibitModel3 } from './era3.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
@@ -496,7 +498,7 @@ function galleryStyle(era) {
       plaque: PARCHMENT, carpet: '#7a1424', nosing: gold(),
     };
     case 2: return {
-      kind: 'observatory', future: false, fog: [0x141a2a, 12, 55], bg: 0x05070d, light: 0xdfe8ff,
+      kind: 'observatory', future: false, fog: [0x0a0d16, 7, 36], bg: 0x04050a, light: 0xffd2a0, hemi: 0.42,
       floor: pbr('marbleTiles', { rx: 4, ry: 7.5, color: tint(t.floor, 0.2), roughness: 0.5 }),
       walls: pbr('plaster', { rx: 5, ry: 2, color: tint(t.wall, 0.6) }),
       ceil: null,
@@ -537,8 +539,9 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel3(exhibit.id);
-  if (model) { model.position.y = 1.45; g.add(model); }
+  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id);
+  // the model is what players aim at: make it clickable even if its parts were built noRaycast
+  if (model) { model.position.y = 1.45; model.traverse((o) => { if (Object.hasOwn(o, 'raycast')) delete o.raycast; }); g.add(model); }
   else {
     const geo = anomaly ? new THREE.TorusKnotGeometry(0.28, 0.09, 64, 8) : new THREE.IcosahedronGeometry(0.38, 0);
     const obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: anomaly ? 0.9 : 0.35, metalness: 0.3, roughness: 0.35, flatShading: true }));
@@ -583,6 +586,7 @@ function telescope() {
 
 function buildGalleryShell(group, colliders, era, style, doors) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
+  if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   if (style.kind === 'archive') return buildEra3Wing(group, colliders, { GZ, style, steps, doors });
   room(group, colliders, { ...GAL_BOX, walls: style.walls, floor: style.floor, ceil: style.ceil });
   roomTrim(group, GAL_BOX, style.future
@@ -782,6 +786,7 @@ export function createMuseum(scene) {
   const portalRenderer = createPortalRenderer({ scale: 0.6 });
   const hub = new THREE.Group(); hub.name = 'hub'; scene.add(hub);
   let chrono = null; // hub hologram (buildHubFixtures)
+  const guide = createGuide(scene, groundAt); // Chrono in the gallery, already in each room you enter (guide.js)
   const hubColliders = [], hubInteractables = [], hubPortals = new Map(), sideDoors = [];
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, exitSurface = null, galleryStyleNow = null;
@@ -870,6 +875,7 @@ export function createMuseum(scene) {
     const built = await buildGallery(gallery, galleryColliders, galleryInteractables, doors, eraId, { anomaly });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style;
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
+    guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);
     galleryLights.forEach((l, i) => {
       l.color.set(built.style.light);
       const at = built.layout?.lights?.[i];
@@ -1021,6 +1027,7 @@ export function createMuseum(scene) {
     update(dt, t) {
       time += dt;
       chrono?.update(dt, t ?? time);
+      guide.update(dt, t ?? time, camPos, !!gallery && camPos.z < -30);
       for (const w of animated.wave) w(time);
       for (const s of animated.spin) s.rotation.y += s.userData.spin * dt;
       for (const f of animated.flicker) {
