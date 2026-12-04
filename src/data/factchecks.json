@@ -4,20 +4,66 @@
     "assessment": "False",
     "label": "INTOX · DATE MIXED UP",
     "evidence": "NASA records the launch date as 25 December 2021. The telescope began its journey to orbit aboard an Ariane 5 rocket from French Guiana.",
-    "source": "https://science.nasa.gov/mission/webb/launch/"
+    "source": "https://science.nasa.gov/mission/webb/launch/",
+    "exhibitId": "webb"
   },
   {
     "claim": "Philae made the first spacecraft landing on a comet.",
     "assessment": "True",
     "label": "INFO · CONFIRMED",
     "evidence": "ESA’s mission record says Philae touched down on comet 67P on 12 November 2014, the first such landing in space exploration.",
-    "source": "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Touchdown%21_Rosetta_s_Philae_probe_lands_on_comet"
+    "source": "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Touchdown%21_Rosetta_s_Philae_probe_lands_on_comet",
+    "exhibitId": "rosetta"
   },
   {
     "claim": "People are confirmed to walk on Mars by 2040.",
     "assessment": "Unverified",
     "label": "À VÉRIFIER · A FORECAST, NOT A FACT",
     "evidence": "NASA describes Mars as a long-term human exploration goal, but that does not verify a crewed landing date in 2040. Treat a specific year as a prediction unless an authoritative mission commitment confirms it.",
-    "source": "https://www.nasa.gov/humans-in-space/humans-to-mars/"
+    "source": "https://www.nasa.gov/humans-in-space/humans-to-mars/",
+    "exhibitId": "mars-archive"
+  },
+  {
+    "claim": "CERN announced the discovery of a Higgs-like boson in July 2012.",
+    "assessment": "True",
+    "label": "INFO · CONFIRMED",
+    "evidence": "CERN reports that the ATLAS and CMS experiments announced a new particle consistent with the Higgs boson on 4 July 2012.",
+    "source": "https://home.cern/science/physics/higgs-boson/how",
+    "exhibitId": "higgs"
+  },
+  {
+    "claim": "The Hubble Space Telescope detected the first gravitational waves.",
+    "assessment": "False",
+    "label": "INTOX · WRONG INSTRUMENT",
+    "evidence": "The first direct detection, GW150914, was made by LIGO’s ground-based detectors on 14 September 2015 and announced in February 2016. A telescope like Hubble collects light, not gravitational waves.",
+    "source": "https://www.ligo.caltech.edu/news/ligo20160211",
+    "exhibitId": "ligo",
+    "matchTerms": ["hubble"]
+  },
+  {
+    "claim": "The 2019 first image of a black hole shows the black hole at the centre of the Milky Way.",
+    "assessment": "False",
+    "label": "INTOX · WRONG GALAXY",
+    "evidence": "The Event Horizon Telescope’s April 2019 image shows the supermassive black hole at the centre of galaxy M87, about 55 million light-years away, not the Milky Way’s.",
+    "source": "https://eventhorizontelescope.org/press-release-april-10-2019-astronomers-capture-first-image-black-hole",
+    "exhibitId": "eht",
+    "matchTerms": ["milky way", "our galaxy", "voie lactée"]
+  },
+  {
+    "claim": "In 2023 the FDA approved Casgevy, the first treatment using CRISPR genome editing, for sickle-cell disease.",
+    "assessment": "True",
+    "label": "INFO · CONFIRMED",
+    "evidence": "The FDA’s December 2023 announcement approved Casgevy for eligible sickle-cell patients, the first FDA-approved therapy using CRISPR/Cas9.",
+    "source": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-gene-therapies-treat-patients-sickle-cell-disease",
+    "exhibitId": "crispr"
+  },
+  {
+    "claim": "A permanent human base on the Moon is guaranteed to open in 2040.",
+    "assessment": "Unverified",
+    "label": "À VÉRIFIER · A PLAN IS NOT A FACT",
+    "evidence": "NASA’s Artemis programme describes plans to return to the Moon, but no source can guarantee that a permanent base will open in a specific future year. ‘Guaranteed’ is overstatement.",
+    "source": "https://www.nasa.gov/humans-in-space/artemis/",
+    "exhibitId": "moon-habitat",
+    "matchTerms": ["guarantee", "certain", "definitely", "garanti"]
   }
 ]
