@@ -53,6 +53,7 @@ export function createWalker(camera, dom, { bounds, colliders = () => [], extern
     get locked() { return isLocked(); },
     setEnabled(v, keepLock = false) {
       enabled = v; keys.clear(); dragging = false; face = null;
+      if (!v) auto = null; // a scripted walk (the entrance) never resumes after you sat down
       if (!v && !keepLock && isLocked() && !external) document.exitPointerLock?.(); // seated: the table keeps the mouse
       if (v) { camera.rotation.order = 'YXZ'; camera.rotation.z = 0; }
     },

@@ -7,6 +7,7 @@ import {
   THEMES, PAYLINES, REELS, spinGrid, evaluate, expandWilds, pickSymbol, JACKPOTS, MEGA_SEED, MEGA_CONTRIBUTION, pickJackpot,
 } from '../games/slotMath.js';
 import { BETS, createTweens, canvasTex, roundRect, ease, textSprite } from './kit.js';
+import { createBankroll } from './bankroll.js';
 
 const CELLS = 12; // symbols around each drum
 const CSEG = (Math.PI * 2) / CELLS;
@@ -226,10 +227,18 @@ export function createSlots3D(ctx, opts = {}) {
   const cab = () => cabs[ci];
   const theme = () => THEMES[cab().userData.theme];
   const wheelLbl = textSprite({ scale: 0.12 });
+  let bank = null; // your tokens as chip stacks by the machine: click one to set the bet
 
   function view() {
     const c = cab();
     room.lookFrom?.(c.localToWorld(new THREE.Vector3(0, 1.66, 1.45)), c.localToWorld(new THREE.Vector3(0, 1.3, 0)));
+    bank ||= createBankroll(room, {
+      values: BETS, amount: () => economy.coins(),
+      selected: () => BETS[betIdx],
+      canPick: (v) => !spinning && economy.canBet(v),
+      onPick: (v) => { betIdx = BETS.indexOf(v); lcd(theme().name); },
+    });
+    room.setBankroll?.(bank, { ndcX: 0.62, ndcY: -0.5 });
     paintTopper(c, ctx.era, pool);
     lcd('Press Space to spin');
     drawOverlay(c);
@@ -471,6 +480,7 @@ export function createSlots3D(ctx, opts = {}) {
       dead = true; auto = 0;
       tw.finishAll();
       wheelLbl.removeFromParent();
+      bank?.dispose();
       cabs.forEach((c) => drawOverlay(c));
       // a spin left mid-animation is refunded
       if (openTicket?.open) economy.settle(openTicket, openTicket.bet, { refund: true, label: 'Left the machine' });

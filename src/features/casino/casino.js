@@ -161,7 +161,8 @@ export function createCasino(o) {
         el.classList.remove('hidden');
       },
       // at a table: what the thing under the cursor does, next to the cursor
-      onBarAct: (id) => { if (!active?.three) return; sfx.unlock(); sfx.click?.(); active.api.act(id); ui.refresh(); },
+      onBarAct: (id, frac) => { if (!active?.three) return; sfx.unlock(); if (frac == null) sfx.click?.(); active.api.act(id, frac); ui.refresh(); },
+      onBankPick: () => { if (!active?.three) return; sfx.unlock(); sfx.chip?.(); ui.refresh(); },
       onTip: (text, at) => {
         const el = $('.cz-tip');
         if (!text || !at) return el.classList.add('hidden');
