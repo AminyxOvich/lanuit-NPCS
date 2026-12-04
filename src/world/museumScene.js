@@ -36,6 +36,7 @@ import { createGuide, SPOTS_BY_KIND } from './guide.js';
 import { buildEra1Wing, exhibitModel } from './era1.js';
 import { buildEra2Wing, exhibitModel2 } from './era2.js';
 import { buildEra3Wing, exhibitModel3 } from './era3.js';
+import { buildEra4Wing, exhibitModel4 } from './era4.js';
 
 export const HUB = { spawn: { x: 0, z: 9, yaw: 0 } };
 const GZ = -60; // gallery sits far from the hub; portals make it feel adjacent
@@ -528,7 +529,8 @@ function galleryStyle(era) {
       plaque: { bg: '#0d1514', fg: '#e6f1ee', accent: t.accent, year: '#4fe0a8', sub: '#9db3ad' },
     };
     default: return {
-      kind: 'station', future: true, fog: [0x0c0818, 12, 50], bg: 0x05030c, light: 0xe6d8ff,
+      // the Crossing: a calm violet observatory over space, four story rooms and the twin gates (see era4.js)
+      kind: 'station', future: true, fog: [0x0c0818, 16, 64], bg: 0x05030c, light: 0xe6d8ff, hemi: 0.65,
       floor: pbr('terrazzo', { rx: 4, ry: 7.5, color: 0x4a3f66, roughness: 0.3 }),
       walls: new THREE.MeshStandardMaterial({ color: 0x1c1830, metalness: 0.6, roughness: 0.35 }),
       ceil: new THREE.MeshStandardMaterial({ color: 0x0d0b18, roughness: 0.6 }),
@@ -550,7 +552,7 @@ function exhibitStand(exhibit, color, style, { anomaly = false } = {}) {
     const shaft = boxMat(0.9, 0.76, 0.9, style.stone); shaft.position.y = 0.52; g.add(shaft);
     const top = boxMat(1.2, 0.1, 1.2, style.trim); top.position.y = 0.95; g.add(top);
   }
-  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id);
+  const model = anomaly ? null : exhibitModel(exhibit.id) || exhibitModel2(exhibit.id) || exhibitModel3(exhibit.id) || exhibitModel4(exhibit.id);
   // the model is what players aim at: make it clickable even if its parts were built noRaycast
   if (model) { model.position.y = 1.45; model.traverse((o) => { if (Object.hasOwn(o, 'raycast')) delete o.raycast; }); g.add(model); }
   else {
@@ -595,10 +597,11 @@ function telescope() {
   return noRaycast(g);
 }
 
-function buildGalleryShell(group, colliders, era, style, doors, cam) {
+function buildGalleryShell(group, colliders, era, style, doors, cam, teleport) {
   if (style.kind === 'hall') return buildEra1Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   if (style.kind === 'observatory') return buildEra2Wing(group, colliders, { GZ, DAIS, style, steps, doors });
   if (style.kind === 'labs') return buildEra3Wing(group, colliders, { GZ, style, steps, doors, cam });
+  if (style.kind === 'station') return buildEra4Wing(group, colliders, { GZ, style, steps, doors, cam, teleport });
   // Legacy generic gallery. Era 2 now uses buildEra2Wing (era2.js), so the Quantum Room doorway below
   // is dormant until quantumRoom.js is wired into that wing.
   const Q_DOOR = GZ - 10; // era 2: doorway to the Quantum Room (east wall, free bay)
@@ -706,7 +709,7 @@ async function galleryModel() {
   return m ? m.clone(true) : null;
 }
 
-async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam } = {}) {
+async function buildGallery(group, colliders, interactables, doors, eraId, { anomaly, cam, teleport } = {}) {
   const era = getEra(eraId);
   const t = era.theme;
   const style = galleryStyle(era);
@@ -718,7 +721,7 @@ async function buildGallery(group, colliders, interactables, doors, eraId, { ano
     model.position.set(0, 0, 0); group.add(model); colliders.push(...m.colliders);
     slots = Object.keys(m.markers).filter((k) => k.startsWith('slot_exhibit_')).sort().map((k) => m.markers[k]);
   } else {
-    layout = buildGalleryShell(group, colliders, era, style, doors, cam) || null;
+    layout = buildGalleryShell(group, colliders, era, style, doors, cam, teleport) || null;
   }
   galleryGround = layout?.ground || null;
 
@@ -824,6 +827,13 @@ export function createMuseum(scene) {
   const animated = { spin: [], flicker: [], tick: [], fx: [], wave: [] };
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+  /** Move the player inside a wing (era 4's twin gates). yaw: 0 faces -z, PI faces +z. */
+  function teleport(x, z, yaw) {
+    if (!mainCam) return;
+    mainCam.position.x = x; mainCam.position.z = z;
+    euler.setFromQuaternion(mainCam.quaternion, 'YXZ'); euler.y = yaw; mainCam.quaternion.setFromEuler(euler);
+    camPos.set(x, camPos.y, z); prevPos.copy(camPos);
+  }
 
   function setAtmosphere(st) {
     scene.fog.color.set(st.fog[0]); scene.fog.near = st.fog[1]; scene.fog.far = st.fog[2];
@@ -873,7 +883,7 @@ export function createMuseum(scene) {
 
   // ----- the museum guide (voice + subtitles) -----
   const SCRIPT = narrationScripts(CONTENT.eras);
-  const ERA1 = CONTENT.eras[0]?.id;
+  const ERA1 = CONTENT.eras[0]?.id, ERA4 = CONTENT.eras[3]?.id;
   let heardChambers = new Set(), chamberNow = null, welcomed = false;
   const hubWelcome = SCRIPT.hub;
   const firstGesture = () => {
@@ -883,6 +893,12 @@ export function createMuseum(scene) {
   window.addEventListener('pointerdown', firstGesture); window.addEventListener('keydown', firstGesture);
   function chamberAt(x, z) {
     // era 2 'quantum' chamber is off while the Quantum Room is not part of buildEra2Wing
+    if (inGallery && currentEra === ERA4) { // era 4: the four story rooms, then the twin gates
+      if (x > 12.8) return z > GZ + 2 ? 'star' : 'healing';
+      if (x < -12.8) return z > GZ + 2 ? 'moon' : 'vault';
+      if (Math.abs(x) < 7.5 && z < GZ - 6) return 'crossing';
+      return null;
+    }
     if (!inGallery || currentEra !== ERA1) return null;
     if (x > 8.4) return 'comet';
     if (x < -8.4 && z > GZ + 3) return 'particle';
@@ -925,7 +941,7 @@ export function createMuseum(scene) {
     gallery = new THREE.Group(); gallery.name = `gallery:${eraId}`;
     galleryColliders = []; galleryInteractables = [];
     const wingDoors = { ...doors, add: (d, g, o) => { galleryDoors.push(d); return doors.add(d, g, o); } };
-    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir } });
+    const built = await buildGallery(gallery, galleryColliders, galleryInteractables, wingDoors, eraId, { anomaly, cam: { pos: camPos, dir: camDir }, teleport });
     galleryDoor = built.door; exitSurface = built.surface; galleryStyleNow = built.style; galleryZones = built.layout?.zones || [];
     galleryEra = eraId; galleryAnomalyId = anomaly?.id || null;
     guide.setSpots(built.layout?.guideSpots || SPOTS_BY_KIND[built.style.kind]);

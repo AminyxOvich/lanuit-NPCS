@@ -57,10 +57,22 @@ Look: a holographic engineering workshop (inspired by sci-fi film labs), floatin
 a fusion-style glowing core and a sky-port. Treat: explode a hologram into its parts. A
 personal flying vehicle hovers on the pad (scenario, not a product claim).
 
-### 4. The Crossing (2036–2046): to cross [SCENARIO]
-Look: a calm violet observatory over space. Treat: step into gate A and arrive at gate B
-across the hall. The label says honestly that today only quantum states of particles can be
-teleported, never matter.
+### 4. The Crossing (2036–2046): to cross [SCENARIO] [built: era4.js]
+Look: a calm violet observatory under a sky ceiling, windows onto space, blast doors to four rooms.
+The thread: the era-3 labs end with four open questions on their walls. Era 4 answers each one
+as a scenario, in the order of the years on the floor, and ends at the gates that explain the
+museum's premise (we went to 2046 and came back to 2026).
+
+| # | Room | Answers (from era 3) | Real, sourced | Scenario | Treat |
+|---|---|---|---|---|---|
+| 1 | 2038 · The Star Room | "Clean power, rising demand" | NIF ignition, 5 Dec 2022 (2.05 MJ in, 3.15 MJ out); ITER Baseline 2024 (2034 / 2039) | fusion on the grid | ignite the tokamak; a gain meter climbs to NIF's real Q ≈ 1.5 |
+| 2 | 2040–42 · Moon & Mars | "A lunar supply loop" | Artemis II, April 2026; 4–24 light-minutes to Mars (ESA) | a lunar base; a Mars archive | send a message to Mars at 1 s per light-minute |
+| 3 | 2044 · The Healing Room | "Medicine made for one person" | Casgevy, 16 Nov 2023 (MHRA); FDA plan to cut animal tests, Apr 2025 | trials on your digital twin | run 10,000 virtual trials (illustrative numbers) |
+| 4 | 2046 · The Memory Vault | "General AI?" | GitHub Arctic Code Vault, 2020; UNESCO Memory of the World, 1992 | an archive people and AI keep together: this museum | four crystals replay the four chapters |
+| 5 | The Crossing (hall) | how Chrono came back | Micius teleportation, 2017; Nobel 2022 | the twin gates | walk into gate A, step out of gate B |
+
+ECHO, the era-3 concept assistant, returns "ten years on" as the archive's keeper and walks you
+through it. Chrono's voice line at the gates closes the loop: "This is where my own journey began."
 
 ## Build order
 1. Storyline (this file). 2. Quantum Room (era 2). 3. Twin gates (era 4). 4. Workshop and

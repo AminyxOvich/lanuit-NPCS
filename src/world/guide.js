@@ -35,6 +35,8 @@ export const DEFAULT_SPOTS = {
 export const SPOTS_BY_KIND = {
   // era 3: two right-hand rooms behind corridors; the nearer one is used (Quantum, then Compute & Energy)
   labs: { right: [{ x: 14.4, z: GZ + 6.2 }, { x: 13.6, z: GZ - 5.2 }] },
+  // era 4: four rooms behind corridors (Star and Healing on the right, Moon & Mars and the Memory Vault on the left)
+  station: { right: [{ x: 13.4, z: GZ + 9.6 }, { x: 13.6, z: GZ - 5.6 }], left1: [{ x: -13.4, z: GZ + 9.6 }], left2: [{ x: -13.6, z: GZ - 5.6 }] },
 };
 
 export function createGuide(scene, groundAt) {
