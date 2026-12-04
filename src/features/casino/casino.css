@@ -52,6 +52,9 @@
 .casino-root .wallet { display: flex; gap: 8px; align-items: center; }
 .casino-root .coins, .casino-root .session { display: flex; gap: 6px; align-items: center; padding: 8px 14px; border-radius: var(--radius); background: var(--c-panel); font: 700 16px var(--font-display); }
 .casino-root .coins b { color: var(--c-accent); min-width: 3ch; }
+.casino-root .coins.practice { outline: 2px dashed var(--c-accent-2); }
+.casino-root .coins.practice::after { content: 'PRACTICE'; font: 700 10px var(--font-body); letter-spacing: .12em; color: var(--c-accent-2); }
+.casino-root .session.xp b { color: var(--c-good); }
 .casino-root .session span { font-size: 11px; color: var(--c-muted); }
 .casino-root .session b.up { color: var(--c-good); } .casino-root .session b.down { color: var(--c-bad); }
 
@@ -211,6 +214,12 @@
 .casino-root .hand-area { min-height: 160px; }
 .casino-root .hand-label { font: 700 14px var(--font-display); margin-bottom: 6px; color: #fffd; }
 .casino-root .hand-label .val { display: inline-block; margin-left: 6px; padding: 2px 10px; border-radius: 99px; background: #0007; color: var(--c-accent); }
+.casino-root .bj-hands { display: flex; gap: 28px; flex-wrap: wrap; }
+.casino-root .bj-hand { padding: 6px 10px 10px; border-radius: var(--radius); border: 2px solid transparent; transition: border-color .2s, opacity .2s; }
+.casino-root .bj-hand.active { border-color: var(--c-accent); box-shadow: var(--glow); }
+.casino-root .bj-hand.lost { opacity: .6; }
+.casino-root .bj-hand.won { border-color: var(--c-good); }
+.casino-root .hand-bet { font-size: 11px; color: #fffa; margin-left: 4px; }
 .casino-root .hand { display: flex; gap: 8px; flex-wrap: wrap; }
 .casino-root .hand .card + .card { margin-left: -30px; }
 .casino-root .bj-msg { text-align: center; font: 900 30px var(--font-display); min-height: 40px; letter-spacing: .05em; }
@@ -306,3 +315,139 @@
 /* ---------- host: the shared overlay becomes full screen for the casino ---------- */
 .overlay-card.casino-fullscreen { width: 100%; height: 100%; max-width: none; max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .overlay-card.casino-fullscreen .overlay-body { flex: 1; min-height: 0; padding: 0; position: relative; line-height: normal; }
+
+/* ---------- seated at a card table (tableCrew.js): Chrono deals, the panel docks at the bottom ---------- */
+.casino-root.seated .panel {
+  inset: auto 16px 12px; max-height: 48vh; max-width: 980px;
+  background: color-mix(in srgb, var(--c-bg) 78%, transparent);
+  animation: seatIn .45s cubic-bezier(.2,.9,.3,1.1);
+}
+.casino-root.seated .panel-head { padding: 6px 14px; }
+.casino-root.seated .panel-head h2 { font-size: 16px; }
+.casino-root.seated .panel-body { grid-template-columns: 1fr; overflow: auto; }
+.casino-root.seated .fact-card { display: none; }
+.casino-root.seated .blackjack { min-height: 0; gap: 4px; }
+.casino-root.seated .bj-rules { display: none; }
+.casino-root.seated .hand-area { min-height: 84px; }
+.casino-root.seated .game-mount { padding: 8px 12px; }
+.casino-root.seated .card { width: 54px; height: 78px; }
+.casino-root.seated .card .pip { font-size: 24px; }
+.casino-root.seated .vp-slot .card { width: 54px; height: 78px; }
+@keyframes seatIn { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .casino-root.seated .panel { animation: none; } }
+.casino-root.seated .hover-hint { display: none; } /* no "Play ..." label over the dealer while seated */
+
+/* ---------- Texas Hold'em (games/holdem.js) ---------- */
+.casino-root.seated .panel[data-game="poker"] { max-height: 56vh; }
+.casino-root.seated .panel[data-game="poker"] .game-mount { overflow-x: hidden; }
+.casino-root .holdem { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.casino-root .he-lobby { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.casino-root .he-title { font: 700 20px var(--font-display); color: var(--c-accent); }
+.casino-root .he-title span { color: var(--c-muted); font: 500 13px var(--font-body); }
+.casino-root .he-cast { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.casino-root .he-castcard { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; text-align: left; padding: 8px 12px; border-radius: var(--radius); background: var(--c-panel); border: 1px solid color-mix(in srgb, var(--c-accent) 25%, transparent); }
+.casino-root .he-castcard span { grid-row: span 2; font-size: 26px; }
+.casino-root .he-castcard small { color: var(--c-muted); }
+.casino-root .he-buyin { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.casino-root .he-buyin .btn { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.casino-root .he-buyin .btn small { font: 500 10px var(--font-body); letter-spacing: 0; text-transform: none; opacity: .75; }
+.casino-root .he-note { margin: 0; font-size: 12px; color: var(--c-muted); }
+
+.casino-root .he-opps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.casino-root .he-seat {
+  position: relative; display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
+  padding: 6px 8px; border-radius: var(--radius); background: color-mix(in srgb, var(--c-panel) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 18%, transparent); transition: opacity .3s, box-shadow .3s, border-color .3s, transform .3s;
+}
+.casino-root .he-av { position: relative; width: 36px; height: 36px; display: grid; place-items: center; font-size: 22px; border-radius: 50%; background: var(--c-panel-2); }
+.casino-root .he-badge { position: absolute; right: -6px; bottom: -4px; font: 800 9px var(--font-body); font-style: normal; color: #111; background: var(--c-accent); border-radius: 99px; padding: 1px 4px; white-space: nowrap; }
+.casino-root .he-badge:empty { display: none; }
+.casino-root .he-mybadge { position: static; margin-left: 4px; }
+.casino-root .he-id { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.casino-root .he-id b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.casino-root .he-id small { color: var(--c-muted); font-size: 11px; }
+.casino-root .he-hole { display: flex; gap: 2px; }
+.casino-root .he-hole .card { width: 28px !important; height: 40px !important; }
+.casino-root .he-hole .card .pip { font-size: 13px !important; }
+.casino-root .he-hole .card .corner { font-size: 8px; }
+.casino-root .he-seat.shown .he-hole .card { width: 34px !important; height: 48px !important; }
+.casino-root .he-bet { position: absolute; top: 4px; right: 6px; font: 700 11px var(--font-display); color: var(--c-accent); }
+.casino-root .he-bet:not(:empty)::before { content: '● '; color: var(--c-accent-2); }
+.casino-root .he-bubble {
+  grid-column: 1 / -1; min-height: 0; max-height: 0; overflow: hidden; font-size: 12px; line-height: 1.25; color: var(--c-text);
+  transition: max-height .25s, margin .25s, opacity .25s; opacity: 0;
+}
+.casino-root .he-bubble.show { max-height: 48px; margin-top: 4px; opacity: 1; }
+.casino-root .he-bubble i { color: var(--c-accent-2); }
+.casino-root .he-seat.turn { border-color: var(--c-accent); box-shadow: var(--glow); transform: translateY(-2px); }
+.casino-root .he-seat.thinking .he-av::after { content: '…'; position: absolute; top: -10px; right: -8px; font: 800 14px var(--font-body); color: var(--c-accent); animation: heDots 1s infinite; }
+.casino-root .he-seat.folded { opacity: .45; }
+.casino-root .he-seat.out { opacity: .25; filter: grayscale(1); }
+.casino-root .he-seat.winner { border-color: var(--c-good); box-shadow: 0 0 18px color-mix(in srgb, var(--c-good) 55%, transparent); }
+.casino-root .he-seat.allin .he-av { box-shadow: 0 0 0 2px var(--c-bad); }
+.casino-root .he-stamp {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%) rotate(-12deg) scale(2); opacity: 0; pointer-events: none;
+  font: 900 16px var(--font-display); color: var(--c-bad); border: 2px solid var(--c-bad); border-radius: 6px; padding: 1px 6px; letter-spacing: .1em;
+}
+.casino-root .he-seat.bluffed .he-stamp { animation: heStamp .45s cubic-bezier(.2,.9,.3,1.3) forwards; }
+
+.casino-root .he-mid { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.casino-root .he-board { display: flex; gap: 5px; }
+.casino-root .he-board .card, .casino-root .he-slot { width: 46px !important; height: 66px !important; }
+.casino-root .he-slot { border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--c-accent) 30%, transparent); }
+.casino-root .he-board .card { transition: transform .3s, box-shadow .3s; }
+.casino-root .he-board .card.win { transform: translateY(-6px); box-shadow: 0 0 14px var(--c-accent); }
+.casino-root .he-pot { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-radius: 99px; background: var(--c-panel); box-shadow: var(--glow); }
+.casino-root .he-pot small { font-size: 10px; color: var(--c-muted); letter-spacing: .12em; }
+.casino-root .he-pot b { font: 700 20px var(--font-display); color: var(--c-accent); }
+.casino-root .he-chrono { display: flex; gap: 6px; align-items: center; justify-content: center; font-size: 12px; color: #9ff0ff; min-height: 18px; text-shadow: 0 0 8px rgba(79, 224, 255, .5); }
+.casino-root .he-chrono.pop { animation: fadeIn .3s; }
+
+.casino-root .he-me {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--c-panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--c-accent) 18%, transparent);
+}
+.casino-root .he-me.turn { border-color: var(--c-accent); box-shadow: var(--glow); }
+.casino-root .he-mycards { display: flex; gap: 4px; transition: opacity .3s; }
+.casino-root .he-mycards .card { width: 50px !important; height: 72px !important; }
+.casino-root .he-mycards.mucked { opacity: .3; }
+.casino-root .he-myinfo { flex: 1; min-width: 0; font-size: 13px; }
+.casino-root .he-mystack { font-family: var(--font-display); color: var(--c-accent); }
+.casino-root .he-mybet { color: var(--c-muted); font-size: 12px; }
+.casino-root .he-myhand { color: var(--c-muted); font-size: 12px; margin-top: 2px; }
+.casino-root .he-myhand b { color: var(--c-text); }
+.casino-root .he-actions, .casino-root .he-after { display: flex; gap: 6px; }
+.casino-root .he-actions .btn { padding: 10px 14px; font-size: 13px; min-width: 0; }
+.casino-root .he-actions:not(.live) .btn { opacity: .35; pointer-events: none; }
+.casino-root .he-after .btn { padding: 10px 14px; font-size: 13px; min-width: 0; }
+.casino-root .he-coach.off { opacity: .4; }
+.casino-root .he-raisebox {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
+  padding: 8px; border-radius: var(--radius); background: var(--c-panel); box-shadow: var(--glow); animation: fadeIn .15s;
+}
+.casino-root .he-slider { flex: 1; min-width: 140px; accent-color: var(--c-accent); }
+.casino-root .he-presets { display: flex; gap: 4px; }
+.casino-root .he-raisebox .btn.spin { font-size: 14px; padding: 10px 16px; }
+.casino-root .he-banner {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  padding: 8px 18px; border-radius: 99px; font: 700 15px var(--font-display); background: var(--c-panel); box-shadow: var(--glow);
+}
+.casino-root .he-banner.show { animation: heBanner 2.6s forwards; }
+.casino-root .he-banner.good { color: var(--c-good); } .casino-root .he-banner.bad { color: var(--c-bad); }
+@keyframes heDots { 50% { opacity: .2; } }
+@keyframes heStamp { to { opacity: 1; transform: translateY(-50%) rotate(-12deg) scale(1); } }
+@keyframes heBanner { 0% { opacity: 0; transform: translate(-50%, -30%); } 12%, 80% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; } }
+@media (max-width: 640px) {
+  .casino-root .he-seat { grid-template-columns: auto 1fr; padding: 4px 6px; }
+  .casino-root .he-hole { grid-column: 1 / -1; justify-content: center; }
+  .casino-root .he-av { width: 28px; height: 28px; font-size: 16px; }
+  .casino-root .he-id b { font-size: 11px; }
+  .casino-root .he-board .card, .casino-root .he-slot { width: 36px !important; height: 52px !important; }
+  .casino-root .he-me { flex-wrap: wrap; }
+  .casino-root .he-actions, .casino-root .he-after { width: 100%; }
+  .casino-root .he-actions .btn, .casino-root .he-after .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .casino-root .he-seat.bluffed .he-stamp { animation: none; opacity: 1; transform: translateY(-50%) rotate(-12deg); }
+  .casino-root .he-banner.show { animation: none; opacity: 1; }
+}

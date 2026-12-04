@@ -11,6 +11,7 @@ import { mountSlots } from './games/slots.js';
 import { mountRoulette } from './games/roulette.js';
 import { mountBlackjack } from './games/blackjack.js';
 import { mountPoker } from './games/poker.js';
+import { mountHoldem } from './games/holdem.js';
 import { setCardDeck } from './games/cards.js';
 
 const deckUrl = (deck) => `${import.meta.env.BASE_URL}assets/casino/cards/${deck}.webp`;
@@ -27,7 +28,8 @@ export const GAMES = {
   slots: { name: 'Slots', icon: '🎰', mount: mountSlots },
   roulette: { name: 'Roulette', icon: '🎡', mount: mountRoulette },
   blackjack: { name: 'Blackjack', icon: '🂡', mount: mountBlackjack },
-  poker: { name: 'Video Poker', icon: '🃏', mount: mountPoker },
+  poker: { name: "Texas Hold'em", icon: '♠️', mount: mountHoldem },  // the poker table: you vs 3 regulars, Chrono deals
+  videopoker: { name: 'Video Poker', icon: '🃏', mount: mountPoker, facts: 'poker' }, // the machine game (no seat)
 };
 
 const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh', howl: 'Moonlight Howl' };
@@ -38,6 +40,7 @@ const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh
  * @param {number} o.era              1..4 (museum era the player is in)
  * @param {() => number} o.getCoins
  * @param {(r:{won:boolean,reward:number,bet:number}) => void} o.report
+ * @param {(x:{xp:number,game:string,net:number}) => void} [o.reportXP]  optional XP channel
  * @param {() => void} [o.onClose]
  * @param {(evt:{type:string,detail:object}) => void} [o.onEvent]
  * @param {number} [o.minBet]
@@ -57,6 +60,7 @@ export function createCasino(o) {
   const economy = createEconomy({
     getCoins: o.getCoins,
     report: o.report,
+    reportXP: (x) => o.reportXP?.(x),
     emit,
     rules: { ...CASINO_RULES, minBet: o.minBet || CASINO_RULES.minBet },
   });
@@ -70,7 +74,9 @@ export function createCasino(o) {
       <div class="goal"><div class="goal-text"></div></div>
       <div class="wallet">
         <div class="coins" title="Virtual tokens"><span>🪙</span><b>0</b></div>
-        <div class="session" title="This visit"><span>SESSION</span><b>0</b></div>
+        <div class="session" title="Tokens won or lost this visit"><span>SESSION</span><b>0</b></div>
+        <div class="session xp hidden" title="Experience earned at the casino this visit"><span>XP</span><b>0</b></div>
+        <button class="icon-btn practice-off hidden" data-act="practice-off" title="Leave the practice table">Practice ✕</button>
         <button class="icon-btn" data-act="mute" title="Sound on/off">🔊</button>
       </div>
     </header>
@@ -115,6 +121,7 @@ export function createCasino(o) {
         hint.classList.remove('hidden');
       },
     });
+    if (import.meta.env?.DEV) window.casinoRoom = room; // debugging handle (dev only)
   } catch (err) {
     console.warn('[casino] WebGL unavailable, running 2D only', err);
     root.classList.add('no-webgl');
@@ -145,6 +152,11 @@ export function createCasino(o) {
   function syncHud() {
     if (destroyed) return;
     $('.coins b').textContent = economy.coins().toLocaleString();
+    $('.coins').classList.toggle('practice', economy.practice);
+    $('.coins').title = economy.practice ? 'Practice chips: not real tokens, no rewards' : 'Virtual tokens';
+    $('.practice-off').classList.toggle('hidden', !economy.practice);
+    $('.session.xp').classList.toggle('hidden', !o.reportXP);
+    $('.session.xp b').textContent = '+' + economy.session().xp;
     const net = economy.session().net;
     const s = $('.session b');
     s.textContent = (net > 0 ? '+' : '') + net;
@@ -201,17 +213,29 @@ export function createCasino(o) {
 
   function handleInternal(type, detail) {
     if (destroyed) return;
-    if (type === 'coins') syncHud();
+    if (type === 'coins' || type === 'practice') syncHud();
+    if (type === 'practice') toast(detail.on ? `Practice table: ${detail.chips} play chips, nothing is won or lost for real` : 'Back to real tokens', 'good');
     if (type === 'outcome') {
       syncHud();
       roundCount++;
-      if (roundCount % 3 === 0 && active) showFact(active.id);
+      if (roundCount % 3 === 0 && active) showFact(GAMES[active.id].facts || active.id);
     }
     if (type === 'bankrupt') {
-      setTimeout(() => !destroyed && modal(
-        '<h3>Out of tokens</h3><p>Head back to the museum: exhibits, quizzes and hidden anomalies help you move on.</p>',
-        [{ label: 'Back to the museum', onClick: () => leave() }, { label: 'Stay and watch' }],
-      ), 1200);
+      setTimeout(() => {
+        if (destroyed) return;
+        if (detail.practice) {
+          modal('<h3>Practice chips gone</h3><p>Practice is over. Your real tokens are untouched.</p>',
+            [{ label: 'Back to the museum', onClick: () => leave() }, { label: 'Stay and watch', onClick: () => { economy.stopPractice(); syncHud(); } }]);
+          return;
+        }
+        modal(
+          `<h3>Out of tokens</h3><p>Exhibits, quizzes and hidden anomalies in the museum help you move on.</p>
+           <p class="muted">Or keep learning the games at the practice table: ${economy.rules.practiceChips} play chips, no rewards, nothing reported.</p>`,
+          [{ label: 'Back to the museum', onClick: () => leave() },
+            { label: 'Practice table', onClick: () => { economy.startPractice(); syncHud(); } },
+            { label: 'Stay and watch' }],
+        );
+      }, 1200);
     }
   }
 
@@ -225,10 +249,15 @@ export function createCasino(o) {
     $('.panel').classList.remove('hidden');
     $('.panel').dataset.game = id;
     root.classList.add('panel-open');
-    const ctx = { economy, sfx, toast, celebrate, showFact, get era() { return era; } };
+    // Card tables: you sit down facing Chrono, the hologram dealer, who deals each card (tableCrew.js).
+    const seated = (id === 'blackjack' || id === 'poker') && !!room?.crews;
+    root.classList.toggle('seated', seated);
+    const tableSfx = seated ? { ...sfx, card: () => { sfx.card(); room.dealerDeal(); } } : sfx;
+    const table = seated ? room.crews[id].table || null : null; // 3D props + NPC reactions (optional)
+    const ctx = { economy, sfx: tableSfx, toast, celebrate, showFact, table, get era() { return era; } };
     active = { id, api: g.mount($('.game-mount'), ctx, opts) };
-    room?.focus(id);
-    showFact(id);
+    if (seated) room.seat(id); else room?.focus(id);
+    showFact(g.facts || id);
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.toggle('active', b.dataset.game === id));
     emit('open', { game: id });
   }
@@ -238,7 +267,8 @@ export function createCasino(o) {
     active.api?.destroy();
     active = null;
     $('.panel').classList.add('hidden');
-    root.classList.remove('panel-open');
+    root.classList.remove('panel-open', 'seated');
+    room?.stand();
     root.querySelectorAll('.game-btn').forEach((b) => b.classList.remove('active'));
     syncHud();
   }
@@ -264,6 +294,7 @@ export function createCasino(o) {
     switch (b.dataset.act) {
       case 'close': closeGame(); break;
       case 'fact': showFact(active?.id || 'casino'); break;
+      case 'practice-off': if (!economy.stopPractice()) toast('Finish the current round first', 'bad'); syncHud(); break;
       case 'mute': sfx.setMuted(!sfx.muted); b.textContent = sfx.muted ? '🔇' : '🔊'; break;
     }
   });
