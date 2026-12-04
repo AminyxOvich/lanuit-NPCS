@@ -56,7 +56,7 @@ const THEME_NAMES = { savanna: 'Savanna Fortune', pharaoh: 'Sands of the Pharaoh
  */
 export function createCasino(o) {
   const container = o.container;
-  const maxEra = o.era || 1; // skins up to the player's current era can be previewed
+  let maxEra = o.era || 1; // skins up to the player's current era can be previewed
   let era = maxEra;
   let active = null;
   let roundCount = 0;
@@ -90,12 +90,13 @@ export function createCasino(o) {
       </div>
     </header>
     <nav class="dock">
-      <div class="floor-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span>drag: look around</span><span><kbd>E</kbd> sit at the table</span><span><kbd>Q</kbd> face the table</span><span><kbd>1</kbd>–<kbd>4</kbd> go to a table</span></div>
+      <div class="floor-help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Shift</kbd> run</span><span>click: look with the mouse (<kbd>Esc</kbd> frees it)</span><span><kbd>E</kbd> sit</span><span><kbd>F</kbd> face the table</span><span><kbd>1</kbd>–<kbd>4</kbd> go to a table</span></div>
       <div class="games">${Object.entries(GAMES).map(([id, g]) => `<button class="game-btn" data-game="${id}"><span>${g.icon}</span>${g.name}</button>`).join('')}</div>
       <div class="era-switch">${ERA_IDS.map((id) => `<button data-era="${id}" title="${ERAS[id].name}">${ERAS[id].years}</button>`).join('')}</div>
     </nav>
     <div class="hover-hint hidden"></div>
-    <div class="cz-prompt hidden"><kbd>E</kbd><span></span></div>
+    <div class="cz-prompt hidden"><kbd>E</kbd><span></span><i class="cz-face"><kbd>F</kbd> face the table</i></div>
+    <div class="cz-cross"></div>
     <div class="cz-tip hidden"></div>
     <section class="panel hidden" role="dialog" aria-modal="true">
       <div class="panel-head">
@@ -138,6 +139,8 @@ export function createCasino(o) {
   let room = null;
   try {
     room = new CasinoRoom($('.casino-3d'), {
+      host: o.host || null, // museum wing mode (see index.js mountCasinoWing)
+      onExit: () => { closeGame(); root.classList.add('wing-away'); o.onExit?.(); },
       onSelect: (station, opts) => open(station, opts),
       onHover: (station, theme) => {
         const hint = $('.hover-hint');
@@ -152,11 +155,13 @@ export function createCasino(o) {
         prompt = p;
         const name = p.theme ? THEME_NAMES[p.theme] : p.station === 'poker' ? 'Texas Hold\u2019em' : GAMES[p.station].name;
         const key = Object.keys(FLOOR_KEYS).find((k) => FLOOR_KEYS[k] === p.station);
-        el.querySelector('span').textContent = `Play ${name}${key ? `  ·  ${key}` : ''}`;
+        el.querySelector('span').textContent = `Play ${name}`;
+        el.querySelector('.cz-face').classList.toggle('hidden', !!p.aimed);
         el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
         el.classList.remove('hidden');
       },
       // at a table: what the thing under the cursor does, next to the cursor
+      onBarAct: (id) => { if (!active?.three) return; sfx.unlock(); sfx.click?.(); active.api.act(id); ui.refresh(); },
       onTip: (text, at) => {
         const el = $('.cz-tip');
         if (!text || !at) return el.classList.add('hidden');
@@ -180,6 +185,7 @@ export function createCasino(o) {
     $('.panel .era-tag').textContent = `${e.years} skin`;
     $('.goal-text').innerHTML = `<b>${e.name}</b> · ${e.tagline}`;
     room?.setEra(era, e.deck ? deckUrl(e.deck) : null);
+    room?.tableBar.setEra({ accent: e.ui['--c-accent'] || '#ffd166' });
     setCardDeck(e.deck && deckReady[e.deck] ? deckUrl(e.deck) : null);
     if (e.deck && deckReady[e.deck] === undefined) {
       const forEra = era;
@@ -292,6 +298,7 @@ export function createCasino(o) {
     status(text, kind = '') { const el = $('.pb-status'); el.textContent = text; el.className = `pb-status ${kind}`; },
     refresh() {
       if (!active?.three || !active.api) return;
+      room?.tableBar.set(active.api.controls()); // the same options as buttons on the table itself
       $('.pb-keys').innerHTML = active.api.controls().filter((c) => !c.hidden).map((c) =>
         `<button class="pb-key ${c.on ? '' : 'off'} ${c.active ? 'active' : ''}" data-ctl="${c.id}" ${c.on ? '' : 'disabled'}><span class="caps">${(c.caps || []).map((k) => `<kbd>${k}</kbd>`).join('')}</span>${c.label}</button>`).join('');
       syncHud();
@@ -389,6 +396,7 @@ export function createCasino(o) {
   }
 
   function leave() {
+    if (o.host) return room?.exit(); // walk out to the museum
     if (o.onClose) o.onClose();
     else root.closest('.overlay')?.querySelector('.overlay-close')?.click();
   }
@@ -412,6 +420,7 @@ export function createCasino(o) {
   // At a 3D table every action has a key (shown in the key bar); on the floor 1-4 go to a table.
   const onKey = (e) => {
     if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (o.host && !room?.inside) return; // wing mode: only while you are in the casino
     if (e.target?.closest?.('input, textarea, select')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape') {
@@ -420,12 +429,15 @@ export function createCasino(o) {
       return;
     }
     if (!$('.modal').classList.contains('hidden')) return;
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // digits by physical key, so they work on AZERTY keyboards too (no Shift needed)
+    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code || '')?.[1];
+    const key = digit ?? (e.key.length === 1 ? e.key.toLowerCase() : e.key);
     if (!active) {
       if (FLOOR_KEYS[key]) { stop(); open(FLOOR_KEYS[key]); return; }
-      if (WALK[key]) { stop(); held.add(key); walk(); return; }
-      if (key === 'e' && prompt) { stop(); open(prompt.station, prompt.theme ? { theme: prompt.theme } : {}); return; }
-      if (key === 'q') { stop(); room?.recenter(); }
+      // walking, exactly like the museum rooms (physical keys: WASD on QWERTY = ZQSD on AZERTY)
+      if (WALK_CODES.has(e.code)) { if (o.host) return; stop(); room?.walkKey(e.code, true); return; } // wing: the museum walks
+      if (e.code === 'KeyE' && prompt) { stop(); open(prompt.station, prompt.theme ? { theme: prompt.theme } : {}); return; }
+      if (e.code === 'KeyF') { stop(); room?.recenter(); }
       return;
     }
     if (key === 'q') { stop(); room?.recenter(); return; }
@@ -442,28 +454,36 @@ export function createCasino(o) {
     ui.refresh();
   };
   window.addEventListener('keydown', onKey, true);
-  // walking: WASD / arrows on the floor (keys are held, so keyup matters too)
-  const WALK = { w: [1, 0], s: [-1, 0], a: [0, -1], d: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-  const held = new Set();
-  function walk() {
-    let f = 0, r = 0;
-    if (!active) held.forEach((k) => { f += WALK[k][0]; r += WALK[k][1]; });
-    room?.setMove(Math.sign(f), Math.sign(r));
-  }
-  const onKeyUp = (e) => { const key = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (held.delete(key)) walk(); };
-  const onBlur = () => { held.clear(); walk(); };
+  const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+  const onKeyUp = (e) => { if (!o.host && WALK_CODES.has(e.code)) room?.walkKey(e.code, false); };
+  const onBlur = () => room?.walker?.clearKeys();
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onBlur);
+  // the crosshair shows while the mouse is locked (click the room to lock it, Esc frees the cursor)
+  const onLock = () => root.classList.toggle('fp-locked', !!room?.walker?.locked);
+  document.addEventListener('pointerlockchange', onLock);
 
   applyEra();
   sfx.unlock();
   Object.values(ERAS).forEach((x) => x.id <= maxEra && x.deck && preloadDeck(x.deck, () => {}));
 
+  if (o.host) root.classList.add('wing', 'wing-away');
   return {
     open,
     close: closeGame,
     setEra,
     refresh: syncHud,
+    room,
+    /** Wing mode: walk in (the casino door in the rotunda). */
+    enter(eraIdx) {
+      if (!room || destroyed) return;
+      if (eraIdx) { maxEra = Math.max(maxEra, eraIdx); if (eraIdx !== era) { era = eraIdx; applyEra(); } }
+      root.classList.remove('wing-away');
+      syncHud();
+      room.enter();
+    },
+    update() { room?.update(); },
+    get inside() { return !!room?.inside; },
     destroy() {
       if (destroyed) return;
       closeGame(); // games refund any open stake through report()
@@ -471,6 +491,7 @@ export function createCasino(o) {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onLock);
       room?.dispose();
       root.remove();
     },

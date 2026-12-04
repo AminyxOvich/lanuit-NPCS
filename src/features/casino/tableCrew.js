@@ -35,6 +35,8 @@ function feltBox(station) {
   const box = new THREE.Box3();
   if (station.children[0]?.isMesh) box.expandByObject(station.children[0]);
   if (box.isEmpty()) station.children.forEach((c) => c.isMesh && box.expandByObject(c));
+  // the casino can sit inside the museum (wing mode, parent group offset): make the box station-local
+  if (station.parent) box.translate(station.parent.getWorldPosition(new THREE.Vector3()).negate());
   station.position.copy(saved.p); station.rotation.copy(saved.r); station.updateMatrixWorld(true);
   return box;
 }
