@@ -148,31 +148,136 @@ function hubMaterials() {
   };
 }
 
+// Iron-and-glass dome (seen from inside): procedural panes that halve in count toward the
+// crown, drifting clouds behind them, and an open oculus at the top. Animated via userData.wave.
+const DOME_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const DOME_FRAG = `
+uniform float uTime, uR, uOculus;
+varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * n2(p); p *= 2.03; a *= 0.5; } return v; }
+void main(){
+  float e = vUv.y, lat = e * 1.5708, cl = max(cos(lat), 0.08);
+  // sky behind the glass: warm horizon -> clear blue, slow clouds
+  vec3 sky = mix(vec3(1.0, 0.92, 0.78), vec3(0.50, 0.71, 0.93), smoothstep(0.05, 0.95, e));
+  float c = smoothstep(0.48, 0.82, fbm(vec2(vUv.x * 14.0 + uTime * 0.006, e * 5.0 - uTime * 0.002)));
+  sky = mix(sky, vec3(1.0, 0.985, 0.96), c * 0.65);
+  // panes: 48 around at the base, 24 then 12 higher up; 9 courses
+  float band = floor(min(e, 0.999) * 3.0), cols = 48.0 / pow(2.0, band), rows = 9.0;
+  vec2 g = vec2(vUv.x * cols, e * rows), cell = floor(g), f = fract(g);
+  float t = h(cell + band * 7.0);
+  vec3 col = sky * mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.96, 0.88), t) * (0.86 + 0.14 * t);
+  col += vec3(0.06) * smoothstep(0.55, 1.0, f.y) * (1.0 - f.x);            // sheen on each pane
+  float wu = 0.07 * cols / (6.2832 * uR * cl), wv = 0.07 * rows / (uR * 1.2);
+  float mu = 1.0 - smoothstep(wu * 0.6, wu, min(f.x, 1.0 - f.x));
+  float mv = 1.0 - smoothstep(wv * 0.6, wv, min(f.y, 1.0 - f.y));
+  float dg = 1.0 - smoothstep(0.02, 0.045, abs(f.x - f.y));               // diagonal brace
+  float iron = max(max(mu, mv), dg * 0.55);
+  col = mix(col, vec3(0.20, 0.22, 0.21), iron * 0.92);
+  col *= 0.72 + 0.28 * e;                                                  // less light near the drum
+  // oculus: open sky, glowing ring
+  float o = smoothstep(uOculus - 0.012, uOculus + 0.004, e);
+  col = mix(col, vec3(1.0, 0.98, 0.92), o);
+  col += vec3(1.0, 0.82, 0.5) * 0.35 * exp(-pow((e - uOculus) * 40.0, 2.0));
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
 function glassDome(group, y0, r, squash) {
-  const lattice = canvasTexture(128, 128, (g, W) => {
-    const gr = g.createLinearGradient(0, 0, 0, W); gr.addColorStop(0, '#fffaf0'); gr.addColorStop(1, '#f6e3bd');
-    g.fillStyle = gr; g.fillRect(0, 0, W, W);
-    g.strokeStyle = '#c9b48a'; g.lineWidth = 3; g.strokeRect(0, 0, W, W);
-    g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, W); g.stroke();
-  }, { repeat: [32, 6] });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: lattice, side: THREE.BackSide, toneMapped: false }));
-  dome.position.y = y0; dome.scale.y = squash; group.add(dome);
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x8a7350, metalness: 0.6, roughness: 0.4 });
+  const OCULUS = 0.86; // fraction of the way up the dome where the oculus opens
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uR: { value: r }, uOculus: { value: OCULUS } },
+    vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, toneMapped: false,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 96, 32, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  dome.position.y = y0; dome.scale.y = squash; dome.raycast = () => {};
+  dome.userData.wave = (t) => { mat.uniforms.uTime.value = t; };
+  group.add(dome);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3e4440, metalness: 0.7, roughness: 0.38 });
+  const phiTop = OCULUS * Math.PI / 2;
+  const at = (a, phi, k = 0.985) => new THREE.Vector3(Math.cos(a) * r * k * Math.cos(phi), y0 + r * squash * k * Math.sin(phi), Math.sin(a) * r * k * Math.cos(phi));
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2, pts = [];
-    for (let k = 0; k <= 16; k++) {
-      const phi = (k / 16) * Math.PI / 2, rr = r * 0.985 * Math.cos(phi);
-      pts.push(new THREE.Vector3(Math.cos(a) * rr, y0 + r * squash * 0.985 * Math.sin(phi), Math.sin(a) * rr));
-    }
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.1, 6), ribMat));
+    for (let k = 0; k <= 16; k++) pts.push(at(a, (k / 16) * phiTop));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.11, 6), ribMat));
   }
-  for (const phi of [0.35, 0.75, 1.15]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.985 * Math.cos(phi), 0.09, 6, 64), ribMat);
+  for (const phi of [0.02, 0.35, 0.75, 1.1]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.985 * Math.cos(phi), 0.1, 6, 96), ribMat);
     ring.rotation.x = Math.PI / 2; ring.position.y = y0 + r * squash * 0.985 * Math.sin(phi); group.add(ring);
   }
-  const rosette = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), new THREE.MeshStandardMaterial({ color: 0xb08a3c, metalness: 0.8, roughness: 0.35, side: THREE.DoubleSide }));
-  rosette.rotation.x = Math.PI / 2; rosette.position.y = y0 + r * squash - 0.05; group.add(rosette);
+  // Oculus: a gilded compression ring, open to the sky, and a column of light to the floor
+  const oy = y0 + r * squash * Math.sin(phiTop), orr = r * Math.cos(phiTop);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(orr, 0.22, 10, 96), new THREE.MeshStandardMaterial({ color: 0xc8a04a, metalness: 0.85, roughness: 0.3 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = oy - 0.05; group.add(ring);
+  const beam = lightShaft(orr * 0.92, orr * 1.45, oy - 0.3, 0xfff0cc, 0.11);
+  beam.position.y = (oy - 0.3) / 2; group.add(beam);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(orr * 1.6, 48), new THREE.MeshBasicMaterial({
+    map: canvasTexture(128, 128, (g2, W) => { const gr = g2.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2);
+      gr.addColorStop(0, '#fff3d4'); gr.addColorStop(0.6, '#a08a60'); gr.addColorStop(1, '#000'); g2.fillStyle = gr; g2.fillRect(0, 0, W, W); }),
+    transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  pool.rotation.x = -Math.PI / 2; pool.position.y = 0.012; pool.raycast = () => {}; group.add(pool);
+}
+
+// Original emblem flags (museum glyphs, not real nations' flags): a ring of them on poles
+// leaning out over the rotunda from the balcony rail, each waving on its own phase.
+const FLAG_GLYPHS = ['clock', 'star', 'gear', 'atom', 'book', 'compass'];
+function flagTexture(field, stripe, glyph) {
+  return canvasTexture(192, 128, (g, W, H) => {
+    g.fillStyle = field; g.fillRect(0, 0, W, H);
+    g.fillStyle = stripe; g.fillRect(0, 0, W, 12); g.fillRect(0, H - 12, W, 12);
+    g.strokeStyle = '#e8c766'; g.fillStyle = '#e8c766'; g.lineWidth = 5;
+    const cx = W * 0.55, cy = H / 2, R = 30;
+    g.beginPath();
+    if (glyph === 'clock') { g.arc(cx, cy, R, 0, 7); g.moveTo(cx, cy); g.lineTo(cx, cy - 20); g.moveTo(cx, cy); g.lineTo(cx + 15, cy + 6); }
+    else if (glyph === 'star') { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.45 : R; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+    else if (glyph === 'gear') { g.arc(cx, cy, R * 0.65, 0, 7); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.moveTo(cx + Math.cos(a) * R * 0.65, cy + Math.sin(a) * R * 0.65); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); } }
+    else if (glyph === 'atom') { for (let i = 0; i < 3; i++) g.ellipse(cx, cy, R, R * 0.35, i * Math.PI / 3, 0, 7); }
+    else if (glyph === 'book') { g.moveTo(cx, cy - R * 0.6); g.quadraticCurveTo(cx - R * 0.6, cy - R * 0.9, cx - R * 1.1, cy - R * 0.6); g.lineTo(cx - R * 1.1, cy + R * 0.7); g.quadraticCurveTo(cx - R * 0.6, cy + R * 0.4, cx, cy + R * 0.7); g.quadraticCurveTo(cx + R * 0.6, cy + R * 0.4, cx + R * 1.1, cy + R * 0.7); g.lineTo(cx + R * 1.1, cy - R * 0.6); g.quadraticCurveTo(cx + R * 0.6, cy - R * 0.9, cx, cy - R * 0.6); g.lineTo(cx, cy + R * 0.7); }
+    else { g.arc(cx, cy, R, 0, 7); g.moveTo(cx, cy - R - 6); g.lineTo(cx, cy + R + 6); g.moveTo(cx - R - 6, cy); g.lineTo(cx + R + 6, cy); }
+    g.stroke();
+  });
+}
+
+function flagRing(group, { count, r, y, colors }) {
+  const ring = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xb8924a, metalness: 0.8, roughness: 0.35 });
+  const L = 2.3, W = 1.35, H = 0.85, lean = 0.85; // pole length, flag size, lean from vertical (rad)
+  const poleGeo = new THREE.CylinderGeometry(0.025, 0.03, L, 6); poleGeo.translate(0, L / 2, 0);
+  const finial = new THREE.SphereGeometry(0.06, 10, 8); finial.translate(0, L + 0.04, 0);
+  const flags = [];
+  for (let i = 0; i < count; i++) {
+    const a = ((i + 0.5) / count) * Math.PI * 2;
+    const inward = new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a));
+    const Y = inward.clone().multiplyScalar(Math.sin(lean)).add(new THREE.Vector3(0, Math.cos(lean), 0)).normalize();
+    const X = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+    const Z = new THREE.Vector3().crossVectors(X, Y);
+    const holder = new THREE.Group();
+    holder.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    holder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+    holder.add(new THREE.Mesh(poleGeo, poleMat), new THREE.Mesh(finial, poleMat));
+    const geo = new THREE.PlaneGeometry(W, H, 14, 4); geo.translate(W / 2 + 0.03, L - H / 2 - 0.08, 0);
+    const c = colors[i % colors.length];
+    const tex = flagTexture(c, colors[(i + 3) % colors.length], FLAG_GLYPHS[i % FLAG_GLYPHS.length]);
+    const flag = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, side: THREE.DoubleSide }));
+    flag.raycast = () => {};
+    holder.add(flag); ring.add(holder);
+    flags.push({ geo, base: Float32Array.from(geo.attributes.position.array), phase: i * 1.7 });
+  }
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ring.userData.wave = (t) => {
+    if (reduce) return;
+    for (const f of flags) {
+      const p = f.geo.attributes.position, b = f.base;
+      for (let k = 0; k < p.count; k++) {
+        const x = b[k * 3] - 0.03, yy = b[k * 3 + 1], w = x / W;
+        p.array[k * 3 + 2] = w * (0.13 * Math.sin(x * 4.2 - t * 3.1 + f.phase) + 0.04 * Math.sin(yy * 6 + t * 4.7 + f.phase));
+        p.array[k * 3 + 1] = yy - w * w * 0.12;                         // fly end droops a little
+      }
+      p.needsUpdate = true; f.geo.computeVertexNormals();
+    }
+  };
+  group.add(ring);
 }
 
 function buildHubShell(group, colliders, accents) {
@@ -223,6 +328,7 @@ function buildHubShell(group, colliders, accents) {
     b.lookAt(0, b.position.y, 0); group.add(b);
   }
   glassDome(group, drumY + drumH, DRUM_R, 0.62);
+  flagRing(group, { count: 20, r: balR - 0.05, y: drumY + 1.08, colors: bannerCols });
   for (const [x, z, tilt] of [[0, 0, 0], [-2.2, 1.5, 0.1], [2.4, -1.2, -0.12]]) {
     const s = lightShaft(1.2, 2.4, 15, 0xffe2b0, 0.13); s.position.set(x, 7.5, z); s.rotation.z = tilt; s.rotation.x = tilt * 0.6; group.add(s);
   }
@@ -614,7 +720,7 @@ export function createMuseum(scene) {
   let portalGroup = new THREE.Group(), unlocked = [];
   let gallery = null, galleryColliders = [], galleryInteractables = [], galleryDoor = null, currentEra = null;
   let inGallery = false, firstHub = true;
-  const spinners = [], flickers = [];
+  const spinners = [], flickers = [], waves = [];
 
   function setAtmosphere(st) {
     scene.fog.color.set(st.fog[0]); scene.fog.near = st.fog[1]; scene.fog.far = st.fog[2];
@@ -652,7 +758,8 @@ export function createMuseum(scene) {
 
   function collectAnimated() {
     spinners.length = 0; flickers.length = 0;
-    scene.traverse((o) => { if (o.userData.spin) spinners.push(o); if (o.userData.flicker) flickers.push(o); });
+    waves.length = 0;
+    scene.traverse((o) => { if (o.userData.spin) spinners.push(o); if (o.userData.flicker) flickers.push(o); if (o.userData.wave) waves.push(o.userData.wave); });
   }
 
   async function buildHub(unlockedEras) {
@@ -715,6 +822,7 @@ export function createMuseum(scene) {
       time += dt;
       chrono?.update(dt, t ?? time);
       for (const s of spinners) s.rotation.y += s.userData.spin * dt;
+      for (const w of waves) w(time);
       for (const f of flickers) {
         const k = f.userData.flicker, v = k.base * (0.9 + 0.12 * Math.sin(time * 9 + k.phase) + 0.06 * Math.sin(time * 23 + k.phase * 2));
         f.scale.set(v, v, 1);
