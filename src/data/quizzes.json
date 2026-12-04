@@ -1,6 +1,7 @@
 {
   "2006-2015": [
     {
+      "exhibitId": "higgs",
       "question": "Where were the ATLAS and CMS experiments when the Higgs discovery was announced?",
       "answers": [
         "The Webb Space Telescope",
@@ -11,6 +12,18 @@
       "explanation": "Both experiments at CERN’s Large Hadron Collider reported the new particle in 2012."
     },
     {
+      "exhibitId": "higgs",
+      "question": "On which date did CERN announce a particle consistent with the Higgs boson?",
+      "answers": [
+        "4 July 2012",
+        "25 December 2021",
+        "12 November 2014"
+      ],
+      "answerIndex": 0,
+      "explanation": "ATLAS and CMS announced the new particle on 4 July 2012."
+    },
+    {
+      "exhibitId": "rosetta",
       "question": "What made Philae’s 2014 landing a first?",
       "answers": [
         "It was the first spacecraft to land on a comet",
@@ -21,6 +34,18 @@
       "explanation": "Philae made the first-ever landing on a comet: 67P/Churyumov–Gerasimenko."
     },
     {
+      "exhibitId": "rosetta",
+      "question": "Which space agency ran the Rosetta mission and its Philae lander?",
+      "answers": [
+        "NASA",
+        "ESA, the European Space Agency",
+        "CERN"
+      ],
+      "answerIndex": 1,
+      "explanation": "Rosetta and Philae were an ESA mission. CERN is a particle-physics laboratory, not a space agency."
+    },
+    {
+      "exhibitId": "ligo",
       "question": "What did LIGO detect in 2015?",
       "answers": [
         "A new planet outside the solar system",
@@ -29,10 +54,22 @@
       ],
       "answerIndex": 1,
       "explanation": "LIGO recorded waves from merging black holes. The announcement followed in 2016."
+    },
+    {
+      "exhibitId": "ligo",
+      "question": "What produced the GW150914 signal detected by LIGO?",
+      "answers": [
+        "Two merging black holes",
+        "A comet hitting the Sun",
+        "The Higgs boson decaying"
+      ],
+      "answerIndex": 0,
+      "explanation": "GW150914 came from two black holes merging; it was detected on 14 September 2015."
     }
   ],
   "2016-2025": [
     {
+      "exhibitId": "webb",
       "question": "When did the James Webb Space Telescope launch?",
       "answers": [
         "2019",
@@ -43,6 +80,18 @@
       "explanation": "Webb launched on 25 December 2021 from Europe’s Spaceport in French Guiana."
     },
     {
+      "exhibitId": "webb",
+      "question": "In which kind of light does Webb observe the universe?",
+      "answers": [
+        "X-rays",
+        "Infrared",
+        "Radio waves only"
+      ],
+      "answerIndex": 1,
+      "explanation": "Webb is an infrared observatory, operating from an orbit around the Sun–Earth L2 point."
+    },
+    {
+      "exhibitId": "eht",
       "question": "What did the Event Horizon Telescope reveal in 2019?",
       "answers": [
         "The first image of a black hole",
@@ -53,6 +102,18 @@
       "explanation": "The first black-hole image showed the shadow of M87’s central black hole."
     },
     {
+      "exhibitId": "eht",
+      "question": "Where is the black hole shown in the 2019 Event Horizon Telescope image?",
+      "answers": [
+        "At the centre of our own Milky Way",
+        "At the centre of galaxy M87",
+        "Inside our solar system"
+      ],
+      "answerIndex": 1,
+      "explanation": "The 2019 image shows the supermassive black hole at the centre of galaxy M87, about 55 million light-years away."
+    },
+    {
+      "exhibitId": "crispr",
       "question": "What was notable about Casgevy’s FDA approval in 2023?",
       "answers": [
         "First approved CRISPR/Cas9-based treatment",
@@ -61,10 +122,22 @@
       ],
       "answerIndex": 0,
       "explanation": "Casgevy became the first FDA-approved treatment to use CRISPR/Cas9 genome editing."
+    },
+    {
+      "exhibitId": "crispr",
+      "question": "Which disease was Casgevy approved to treat in December 2023?",
+      "answers": [
+        "Sickle-cell disease",
+        "Seasonal influenza",
+        "Malaria"
+      ],
+      "answerIndex": 0,
+      "explanation": "The FDA approved Casgevy for eligible patients with sickle-cell disease."
     }
   ],
   "2026-2035": [
     {
+      "exhibitId": "lunar-logistics",
       "question": "How should the lunar supply loop in this gallery be read?",
       "answers": [
         "A verified station already in operation",
@@ -75,6 +148,18 @@
       "explanation": "The exhibit is labelled as a scenario. It imagines one possible use of current lunar exploration plans."
     },
     {
+      "exhibitId": "lunar-logistics",
+      "question": "Which real programme is the lunar supply loop scenario built on?",
+      "answers": [
+        "NASA’s Artemis programme",
+        "The Rosetta comet mission",
+        "The Large Hadron Collider"
+      ],
+      "answerIndex": 0,
+      "explanation": "The source is NASA’s Artemis page. Artemis is real; the supply loop is imagined."
+    },
+    {
+      "exhibitId": "ocean-watch",
       "question": "Which detail is confirmed by this exhibit’s source?",
       "answers": [
         "A complete ocean map will be live by 2032",
@@ -85,6 +170,7 @@
       "explanation": "The source documents real Earth-observing science. The future service in the exhibit is imagined."
     },
     {
+      "exhibitId": "field-lab",
       "question": "What does the ‘portable research lab’ represent?",
       "answers": [
         "A scheduled 2034 launch",
@@ -93,10 +179,33 @@
       ],
       "answerIndex": 1,
       "explanation": "It is explicitly described as an imagined model, not a confirmed launch or product."
+    },
+    {
+      "exhibitId": "ocean-watch",
+      "question": "What does the year written next to a SCENARIO exhibit tell you?",
+      "answers": [
+        "The exact date the event will happen",
+        "A setting for the story, not a prediction",
+        "The year the source was published"
+      ],
+      "answerIndex": 1,
+      "explanation": "Scenario years place the idea in time. They are not forecasts and nobody has confirmed them."
+    },
+    {
+      "exhibitId": "field-lab",
+      "question": "A friend says ‘the museum proves this lab will exist in 2034’. What is the best answer?",
+      "answers": [
+        "True, the museum only shows facts",
+        "No: the exhibit is an imagined scenario, and a source about today cannot prove a future event",
+        "True, because it has a source link"
+      ],
+      "answerIndex": 1,
+      "explanation": "A source can support the research direction it describes, but it can’t confirm a future event."
     }
   ],
   "2036-2046": [
     {
+      "exhibitId": "moon-habitat",
       "question": "What is the status of the 2040 lunar habitat in this gallery?",
       "answers": [
         "It is a verified future event",
@@ -107,6 +216,7 @@
       "explanation": "The exhibit is a scenario. NASA’s Artemis program describes exploration plans, not this habitat as a scheduled fact."
     },
     {
+      "exhibitId": "mars-archive",
       "question": "Does the museum claim a crewed Mars visit is scheduled for 2042?",
       "answers": [
         "Yes, that date is confirmed",
@@ -117,6 +227,7 @@
       "explanation": "The gallery says the artifact is imagined. NASA describes Mars as a human exploration goal without confirming this date."
     },
     {
+      "exhibitId": "memory-vault",
       "question": "Why leave the memory vault exhibit unfinished?",
       "answers": [
         "The source was lost",
@@ -125,6 +236,39 @@
       ],
       "answerIndex": 1,
       "explanation": "The far gallery uses open questions to separate debate and speculation from the historical record."
+    },
+    {
+      "exhibitId": "memory-vault",
+      "question": "Which real programme inspired the shared memory vault exhibit?",
+      "answers": [
+        "UNESCO’s Memory of the World programme",
+        "NASA’s Artemis programme",
+        "The Event Horizon Telescope"
+      ],
+      "answerIndex": 0,
+      "explanation": "The exhibit links to UNESCO’s Memory of the World, which exists today. The 2046 vault is imagined."
+    },
+    {
+      "exhibitId": "mars-archive",
+      "question": "What would turn a claim like ‘people will walk on Mars in 2042’ into a verified fact?",
+      "answers": [
+        "Many people repeating it online",
+        "A confident prediction by an expert",
+        "The event actually happening and being documented"
+      ],
+      "answerIndex": 2,
+      "explanation": "A plan or forecast can be well informed, but a future event only becomes history once it happens and is recorded."
+    },
+    {
+      "exhibitId": "moon-habitat",
+      "question": "Which badge does the museum put on every exhibit in this gallery?",
+      "answers": [
+        "VERIFIED HISTORY",
+        "SCENARIO · imagined, not fact",
+        "BREAKING NEWS"
+      ],
+      "answerIndex": 1,
+      "explanation": "Every 2036–2046 exhibit is marked SCENARIO because none of it has happened yet."
     }
   ]
 }

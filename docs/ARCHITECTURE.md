@@ -56,6 +56,13 @@ Methods: `setLocation(era, room)`, `addXP(n)`, `addCoins(n)`, `unlockEra(era)`, 
 
 `npm run check` validates all of these.
 
+## State bridge and AI commands
+- `POST /api/state`: the game posts its snapshot (automatic, debounced 250 ms). `GET /api/state[?session=id]`: latest snapshot, read by the MCP server.
+- `POST /api/commands` `{ action, args, session? }`: an AI tool asks the game to act. Whitelisted and validated in `server/stateBridge.mjs`:
+  `go_to_era {eraId}` · `go_to_hub` · `open_exhibit {exhibitId}` · `mascot_say {text}`.
+- The game polls `GET /api/commands?session=<id>` every 1.5 s (`main.js`). It refuses commands that would skip progression (locked eras) and tells the player in a toast. On static hosting the poll stops after 5 failures.
+- Deploy on a Node host (`render.yaml`) so both endpoints exist in production.
+
 ## Debugging
 In dev, `window.museum2046` exposes `{ gameStore, bus, EVENTS, enterEra, goHub, player, camera }`:
 ```js
