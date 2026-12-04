@@ -146,11 +146,11 @@ export function carpet(w, d, { color = '#7a1424', border = '#c9a14a' } = {}) {
     g.fillStyle = color; g.fillRect(0, 0, W, H);
     g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(14, 14, W - 28, H - 28);
     g.lineWidth = 3; g.strokeRect(30, 30, W - 60, H - 60);
-    g.globalAlpha = 0.12; g.fillStyle = '#000';
-    for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 2); // pile texture
+    // soft speckle for pile (no regular stripes: those shimmer as moire at a distance)
+    for (let i = 0; i < 1800; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.05)'; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
   })).get(key);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.012;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.02;
   m.raycast = () => {};
   return m;
 }
